@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Among Mates</title>
-  <meta name="description" content="Social deduction in space for 2-8 mates, with crewmate bots filling the ship. Find The Imposter before it's too late.">
+  <title>Office Imposter</title>
+  <meta name="description" content="Office social deduction for 2-8 mates, with workmate bots filling the desks. Find The Imposter before it's too late.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Just+Another+Hand&display=swap" rel="stylesheet">
@@ -124,7 +124,7 @@
     #game-canvas { display: block; width: 100%; height: 100%; }
     .hud-tl { position: absolute; top: 10px; left: 10px; width: 300px; pointer-events: none; }
     .stage.map-open .hud-tl, .stage.map-open .actions,
-    .stage.off-ship .hud-tl, .stage.off-ship .actions, .stage.off-ship .keys, .stage.off-ship #banner { display: none; }
+    .stage.off-floor .hud-tl, .stage.off-floor .actions, .stage.off-floor .keys, .stage.off-floor #banner { display: none; }
     .taskbar { background: rgba(0, 0, 0, 0.65); border: 2px solid #000; border-radius: 8px; padding: 3px 8px 4px; }
     .taskbar-label { font-size: 20px; color: #e6ebff; }
     .taskbar-track { height: 14px; background: #2a3045; border: 2px solid #000; border-radius: 5px; overflow: hidden; }
@@ -246,11 +246,11 @@
   <header>
     <!-- The text title shows until the logo image loads. -->
     <h1>
-      <img id="logo-img" src="assets/image/amongmates-logo.png?v=__BUILD__" alt="Among Mates" hidden
+      <img id="logo-img" src="assets/image/logo.svg?v=__BUILD__" alt="Office Imposter" hidden
         onload="this.hidden = false; document.getElementById('logo').hidden = true;">
-      <span id="logo" aria-label="Among Mates">AMONG MATES</span>
+      <span id="logo" aria-label="Office Imposter">OFFICE IMPOSTER</span>
     </h1>
-    <p class="subtitle">Find The Imposter. 2 to 8 mates, plus crewmate bots.</p>
+    <p class="subtitle">Someone in the office is The Imposter. 2 to 8 mates, plus workmate bots.</p>
   </header>
 
   <div id="lobby-card" class="card">
@@ -269,7 +269,7 @@
       <button class="btn" id="start-btn">Start Game</button>
       <button class="btn outline link-only" id="home-btn">Create or join a new room</button>
       <p class="hint" id="reconnect-hint" style="display:none;"></p>
-      <!-- Room code details are hidden for link rooms like /amongmates/mate -->
+      <!-- Room code details are hidden for link rooms like /office-imposter/mate -->
       <div class="room-details">
         <div class="room-label">Room Code</div>
         <div class="room-display" id="room-code-txt">----</div>
@@ -291,13 +291,13 @@
 
       <div class="hud-tl">
         <div class="taskbar">
-          <div class="taskbar-label">TOTAL TASKS COMPLETED</div>
+          <div class="taskbar-label">OFFICE JOBS DONE</div>
           <div class="taskbar-track"><div id="taskbar-fill"></div></div>
         </div>
         <ul id="task-list"></ul>
       </div>
       <div class="hud-tr">
-        <div id="room-name">Cafeteria</div>
+        <div id="room-name">Boardroom</div>
         <button type="button" class="icon-btn" id="map-btn" aria-pressed="false" aria-label="Map" title="Map (M)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
         </button>
@@ -316,12 +316,12 @@
       <div class="actions" id="actions">
         <div class="act-wrap" id="sab-wrap" hidden>
           <div id="sab-menu" hidden>
-            <button type="button" id="sab-lights">Lights</button>
-            <button type="button" id="sab-reactor">Reactor</button>
+            <button type="button" id="sab-power">Power cut</button>
+            <button type="button" id="sab-server">Overheat</button>
           </div>
           <button type="button" class="act sab" id="act-sab">Sabotage<small>(F)</small><span class="cd" hidden></span></button>
         </div>
-        <button type="button" class="act" id="act-vent" hidden>Vent<small>(V)</small></button>
+        <button type="button" class="act" id="act-duct" hidden>Ducts<small>(V)</small></button>
         <button type="button" class="act kill" id="act-kill" hidden>Kill<small>(Q)</small><span class="cd" hidden></span></button>
         <button type="button" class="act report" id="act-report">Report<small>(R)</small></button>
         <button type="button" class="act" id="act-use">Use<small>(E)</small></button>
@@ -344,7 +344,7 @@
       <div class="overlay" id="meeting" hidden>
         <div class="meeting-panel">
           <div class="meeting-head">
-            <h2>Who is The Imposter?</h2>
+            <h2>All-hands: who is The Imposter?</h2>
             <span id="meeting-timer"></span>
           </div>
           <p id="meeting-sub"></p>

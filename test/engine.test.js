@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const MAP = require('../public/map.js');
 const {
   GameRoom, generateRoomCode, TICK_RATE, SEATS, MAX_PLAYERS, TASKS_EACH, KILL_RANGE, KILL_COOLDOWN,
-  FIRST_KILL_COOLDOWN, REACTOR_TIME, NAMES, sec,
+  FIRST_KILL_COOLDOWN, SERVER_TIME, NAMES, sec,
 } = require('../public/engine.js');
 
 function seeded(seed) {
@@ -50,17 +50,17 @@ const freezeNpcs = (room) => room.seats.forEach((s) => { if (s.npc) s.npc.wait =
 
 // ---------- Map ----------
 
-test('every room, task, vent and button is walkable and reachable from the Cafeteria', () => {
+test('every room, task, duct and button is walkable and reachable from the Boardroom', () => {
   const points = [
-    ...MAP.STATIONS, ...MAP.VENTS, MAP.EMERGENCY_BUTTON, MAP.LIGHTS_PANEL, MAP.REACTOR_PANEL, ...MAP.SPAWNS,
+    ...MAP.STATIONS, ...MAP.DUCTS, MAP.MEETING_BUTTON, MAP.FUSE_BOX, MAP.SERVER_PANEL, ...MAP.SPAWNS,
     ...MAP.ROOMS.map((r) => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })),
   ];
   for (const p of points) {
     assert.ok(MAP.isWalkable(p.x, p.y, 12), `walkable at ${p.x},${p.y}`);
     assert.ok(MAP.findPath(MAP.SPAWNS[0], p), `reachable ${p.x},${p.y}`);
   }
-  assert.ok(!MAP.isWalkable(5, 5), 'outside the ship is not walkable');
-  assert.equal(MAP.roomAt(MAP.EMERGENCY_BUTTON.x, MAP.EMERGENCY_BUTTON.y), 'Cafeteria');
+  assert.ok(!MAP.isWalkable(5, 5), 'outside the office is not walkable');
+  assert.equal(MAP.roomAt(MAP.MEETING_BUTTON.x, MAP.MEETING_BUTTON.y), 'Boardroom');
 });
 
 // ---------- Lobby ----------
@@ -91,7 +91,7 @@ test('it takes 2 players to start (1 only with the solo test switch)', () => {
   assert.equal(duo.room.start('p2'), true);
 });
 
-test('NPCs fill the ship to 15, each with a unique name and colour', () => {
+test('NPCs fill the office to 15, each with a unique name and colour', () => {
   const { room, last } = started(3);
   assert.equal(room.seats.length, SEATS);
   assert.equal(room.seats.filter((s) => s.kind === 'player').length, 3);
@@ -118,9 +118,9 @@ test('each player is told only their own role and tasks', () => {
   const { room, last } = started(4);
   const imp = imposterOf(room);
   assert.equal(last('you', imp.playerId).data.role, 'imposter');
-  const crew = room.seats.find((s) => s.kind === 'player' && s.role === 'crew');
-  const mine = last('you', crew.playerId).data;
-  assert.equal(mine.role, 'crew');
+  const staff = room.seats.find((s) => s.kind === 'player' && s.role === 'staff');
+  const mine = last('you', staff.playerId).data;
+  assert.equal(mine.role, 'staff');
   assert.equal(mine.tasks.length, TASKS_EACH);
   assert.ok(!JSON.stringify(last('state').data).includes('imposter'), 'the shared state never names the Imposter');
 });
@@ -147,15 +147,15 @@ function setupKill(players = 4, seed = 3) {
   const ctx = started(players, seed);
   freezeNpcs(ctx.room);
   const imp = imposterOf(ctx.room);
-  const victim = ctx.room.seats.find((s) => s.role === 'crew' && s.kind === 'player');
-  // Put them alone together in Electrical.
+  const victim = ctx.room.seats.find((s) => s.role === 'staff' && s.kind === 'player');
+  // Put them alone together in IT.
   ctx.room.seats.forEach((s, i) => { s.x = MAP.SPAWNS[i].x; s.y = MAP.SPAWNS[i].y; });
   Object.assign(imp, { x: 700, y: 1080 });
   Object.assign(victim, { x: 740, y: 1080 });
   return { ...ctx, imp, victim };
 }
 
-test('the Imposter kills a crewmate in range once the cooldown is over, leaving a body', () => {
+test('the Imposter kills a workmate in range once the cooldown is over, leaving a body', () => {
   const { room, run, imp, victim } = setupKill();
   room.input(imp.playerId, { type: 'kill' });
   assert.equal(victim.alive, true, 'not before the first cooldown');
@@ -170,19 +170,19 @@ test('the Imposter kills a crewmate in range once the cooldown is over, leaving 
   assert.equal(imp.killCooldown, KILL_COOLDOWN);
   run(1);
   assert.equal(room.bodies[0].n, victim.n);
-  // Crewmates can't kill.
-  const crew = room.seats.find((s) => s.role === 'crew' && s.alive && s.kind === 'player');
-  crew.x = imp.x;
-  crew.y = imp.y;
-  room.input(crew.playerId, { type: 'kill' });
+  // Workmates can't kill.
+  const staff = room.seats.find((s) => s.role === 'staff' && s.alive && s.kind === 'player');
+  staff.x = imp.x;
+  staff.y = imp.y;
+  room.input(staff.playerId, { type: 'kill' });
   assert.ok(imp.alive);
 });
 
-test('reporting a body calls a meeting; votes eject the Imposter and the crew wins', () => {
+test('reporting a body calls a meeting; votes eject the Imposter and the staff wins', () => {
   const { room, run, last, imp, victim } = setupKill();
   imp.killCooldown = 0;
   room.input(imp.playerId, { type: 'kill' });
-  const reporter = room.seats.find((s) => s.kind === 'player' && s.alive && s.role === 'crew');
+  const reporter = room.seats.find((s) => s.kind === 'player' && s.alive && s.role === 'staff');
   Object.assign(reporter, { x: victim.x + 30, y: victim.y });
   room.input(reporter.playerId, { type: 'report' });
   assert.equal(room.phase, 'discuss');
@@ -199,18 +199,18 @@ test('reporting a body calls a meeting; votes eject the Imposter and the crew wi
   assert.equal(room.ejection.wasImposter, true);
   run(sec(5) + 1);
   const over = last('gameOver').data;
-  assert.equal(over.winner, 'crew');
+  assert.equal(over.winner, 'staff');
   assert.equal(over.reason, 'ejected');
   assert.equal(over.imposter, imp.n);
 });
 
-test('a tied or skipped vote ejects no one; dead crewmates cannot vote', () => {
+test('a tied or skipped vote ejects no one; dead workmates cannot vote', () => {
   const { room, run, imp, victim } = setupKill();
   imp.killCooldown = 0;
   room.input(imp.playerId, { type: 'kill' });
-  const me = room.seats.find((s) => s.kind === 'player' && s.alive && s.role === 'crew');
-  me.x = MAP.EMERGENCY_BUTTON.x;
-  me.y = MAP.EMERGENCY_BUTTON.y;
+  const me = room.seats.find((s) => s.kind === 'player' && s.alive && s.role === 'staff');
+  me.x = MAP.MEETING_BUTTON.x;
+  me.y = MAP.MEETING_BUTTON.y;
   room.buttonCooldown = 0;
   room.input(me.playerId, { type: 'use', what: 'emergency' });
   assert.equal(room.meeting.reason, 'emergency');
@@ -223,36 +223,36 @@ test('a tied or skipped vote ejects no one; dead crewmates cannot vote', () => {
   assert.equal(room.phase, 'play');
   assert.equal(room.bodies.length, 0, 'bodies are cleared after a meeting');
   assert.equal(me.emergencyLeft, 0);
-  me.x = MAP.EMERGENCY_BUTTON.x;
-  me.y = MAP.EMERGENCY_BUTTON.y;
+  me.x = MAP.MEETING_BUTTON.x;
+  me.y = MAP.MEETING_BUTTON.y;
   room.buttonCooldown = 0;
   room.input(me.playerId, { type: 'use', what: 'emergency' });
-  assert.equal(room.phase, 'play', 'only one emergency meeting each');
+  assert.equal(room.phase, 'play', 'only one all-hands each');
 });
 
-test('the Imposter wins once only one crewmate is left', () => {
+test('the Imposter wins once only one workmate is left', () => {
   const { room, last } = setupKill(4, 5);
   const imp = imposterOf(room);
-  const crew = room.seats.filter((s) => s.role === 'crew');
-  crew.slice(1).forEach((c) => { c.alive = false; });
-  crew[0].x = imp.x + 10;
-  crew[0].y = imp.y;
-  crew[0].alive = true;
-  crew.slice(2).forEach((c) => { c.alive = false; });
-  // Two crew left; kill one.
-  crew[1].alive = true;
-  Object.assign(crew[1], { x: imp.x + 20, y: imp.y });
+  const staff = room.seats.filter((s) => s.role === 'staff');
+  staff.slice(1).forEach((c) => { c.alive = false; });
+  staff[0].x = imp.x + 10;
+  staff[0].y = imp.y;
+  staff[0].alive = true;
+  staff.slice(2).forEach((c) => { c.alive = false; });
+  // Two staff left; kill one.
+  staff[1].alive = true;
+  Object.assign(staff[1], { x: imp.x + 20, y: imp.y });
   imp.killCooldown = 0;
   room.input(imp.playerId, { type: 'kill' });
   assert.equal(last('gameOver').data.winner, 'imposter');
 });
 
-test('crewmates win by finishing every task (ghosts keep helping)', () => {
+test('workmates win by finishing every task (ghosts keep helping)', () => {
   const { room, last } = started(2, 7);
   freezeNpcs(room);
-  const me = seat(room, room.seats.find((s) => s.kind === 'player' && s.role === 'crew').playerId);
+  const me = seat(room, room.seats.find((s) => s.kind === 'player' && s.role === 'staff').playerId);
   me.alive = false; // a ghost can still do tasks
-  room.seats.filter((s) => s.role === 'crew' && s !== me).forEach((s) => s.tasks.forEach((t) => { t.done = true; }));
+  room.seats.filter((s) => s.role === 'staff' && s !== me).forEach((s) => s.tasks.forEach((t) => { t.done = true; }));
   me.tasks.forEach((t, i) => {
     const st = MAP.STATIONS.find((x) => x.id === t.station);
     me.x = st.x;
@@ -262,23 +262,23 @@ test('crewmates win by finishing every task (ghosts keep helping)', () => {
   assert.equal(room.started, true);
   const lastTask = me.tasks[me.tasks.length - 1];
   room.input(me.playerId, { type: 'task', station: lastTask.station });
-  assert.equal(last('gameOver').data.winner, 'crew');
+  assert.equal(last('gameOver').data.winner, 'staff');
   assert.equal(last('gameOver').data.reason, 'tasks');
 });
 
 test('tasks only count at the right station, and not for the Imposter', () => {
   const { room } = started(4, 9);
   freezeNpcs(room);
-  const crew = room.seats.find((s) => s.kind === 'player' && s.role === 'crew');
-  const t = crew.tasks[0];
-  crew.x = MAP.EMERGENCY_BUTTON.x;
-  crew.y = MAP.EMERGENCY_BUTTON.y;
+  const staff = room.seats.find((s) => s.kind === 'player' && s.role === 'staff');
+  const t = staff.tasks[0];
+  staff.x = MAP.MEETING_BUTTON.x;
+  staff.y = MAP.MEETING_BUTTON.y;
   const st = MAP.STATIONS.find((x) => x.id === t.station);
-  if (st.room !== 'cafeteria') assert.equal(room.completeTask(crew, t.station), false, 'too far away');
-  crew.x = st.x;
-  crew.y = st.y;
-  assert.equal(room.completeTask(crew, t.station), true);
-  assert.equal(room.completeTask(crew, t.station), false, 'already done');
+  if (st.room !== 'boardroom') assert.equal(room.completeTask(staff, t.station), false, 'too far away');
+  staff.x = st.x;
+  staff.y = st.y;
+  assert.equal(room.completeTask(staff, t.station), true);
+  assert.equal(room.completeTask(staff, t.station), false, 'already done');
   const imp = imposterOf(room);
   const fake = MAP.STATIONS.find((x) => x.id === imp.tasks[0].station);
   imp.x = fake.x;
@@ -286,49 +286,49 @@ test('tasks only count at the right station, and not for the Imposter', () => {
   assert.equal(room.completeTask(imp, fake.id), false, 'Imposter tasks are fake');
 });
 
-// ---------- Sabotage and vents ----------
+// ---------- Sabotage and ducts ----------
 
-test('reactor meltdown wins for the Imposter unless someone holds the panel', () => {
+test('server overheat wins for the Imposter unless someone holds the panel', () => {
   const ctx = started(4, 11);
   freezeNpcs(ctx.room);
   const imp = imposterOf(ctx.room);
   ctx.room.sabotageCooldown = 0;
-  ctx.room.input(imp.playerId, { type: 'sabotage', kind: 'reactor' });
-  assert.equal(ctx.room.sabotage.kind, 'reactor');
-  ctx.run(REACTOR_TIME + 2);
-  assert.equal(ctx.last('gameOver').data.reason, 'reactor');
+  ctx.room.input(imp.playerId, { type: 'sabotage', kind: 'server' });
+  assert.equal(ctx.room.sabotage.kind, 'server');
+  ctx.run(SERVER_TIME + 2);
+  assert.equal(ctx.last('gameOver').data.reason, 'server');
 
   const fix = started(4, 11);
   freezeNpcs(fix.room);
   const imp2 = imposterOf(fix.room);
   fix.room.sabotageCooldown = 0;
-  fix.room.input(imp2.playerId, { type: 'sabotage', kind: 'reactor' });
-  const hero = fix.room.seats.find((s) => s.kind === 'player' && s.role === 'crew');
-  Object.assign(hero, { x: MAP.REACTOR_PANEL.x, y: MAP.REACTOR_PANEL.y });
+  fix.room.input(imp2.playerId, { type: 'sabotage', kind: 'server' });
+  const hero = fix.room.seats.find((s) => s.kind === 'player' && s.role === 'staff');
+  Object.assign(hero, { x: MAP.SERVER_PANEL.x, y: MAP.SERVER_PANEL.y });
   fix.run(sec(3) + 1);
   assert.equal(fix.room.sabotage, null);
   assert.equal(fix.room.started, true);
 });
 
-test('lights sabotage is fixed at the Electrical panel; vents move the Imposter along the group', () => {
+test('power cut is fixed at the fuse box; ducts move the Imposter along the group', () => {
   const { room } = started(4, 13);
   freezeNpcs(room);
   const imp = imposterOf(room);
   room.sabotageCooldown = 0;
-  room.input(imp.playerId, { type: 'sabotage', kind: 'lights' });
-  assert.equal(room.sabotage.kind, 'lights');
-  const crew = room.seats.find((s) => s.kind === 'player' && s.role === 'crew');
-  Object.assign(crew, { x: MAP.LIGHTS_PANEL.x, y: MAP.LIGHTS_PANEL.y });
-  room.input(crew.playerId, { type: 'use', what: 'lights' });
+  room.input(imp.playerId, { type: 'sabotage', kind: 'power' });
+  assert.equal(room.sabotage.kind, 'power');
+  const staff = room.seats.find((s) => s.kind === 'player' && s.role === 'staff');
+  Object.assign(staff, { x: MAP.FUSE_BOX.x, y: MAP.FUSE_BOX.y });
+  room.input(staff.playerId, { type: 'use', what: 'power' });
   assert.equal(room.sabotage, null);
 
-  const vent = MAP.VENTS[0];
-  Object.assign(imp, { x: vent.x, y: vent.y });
-  room.input(imp.playerId, { type: 'vent' });
-  const group = MAP.VENTS.filter((v) => v.group === vent.group);
+  const duct = MAP.DUCTS[0];
+  Object.assign(imp, { x: duct.x, y: duct.y });
+  room.input(imp.playerId, { type: 'duct' });
+  const group = MAP.DUCTS.filter((v) => v.group === duct.group);
   assert.deepEqual([imp.x, imp.y], [group[1].x, group[1].y]);
-  room.input(crew.playerId, { type: 'vent' });
-  assert.deepEqual([crew.x, crew.y], [MAP.LIGHTS_PANEL.x, MAP.LIGHTS_PANEL.y], 'crewmates cannot vent');
+  room.input(staff.playerId, { type: 'duct' });
+  assert.deepEqual([staff.x, staff.y], [MAP.FUSE_BOX.x, MAP.FUSE_BOX.y], 'workmates cannot duct');
 });
 
 // ---------- Joining and leaving mid-round ----------
@@ -340,7 +340,7 @@ test('joining mid-round takes over an NPC seat without interrupting anyone', () 
   room.announceJoin('late');
   const mine = seat(room, 'late');
   assert.ok(mine);
-  assert.equal(mine.role, 'crew');
+  assert.equal(mine.role, 'staff');
   assert.equal(room.seats.filter((s) => s.kind === 'npc').length, before - 1);
   assert.equal(room.seats.length, SEATS);
   assert.equal(last('gameStarted', 'late').data.phase, 'play');
@@ -360,17 +360,17 @@ test('a player leaving mid-round hands their seat to an NPC (even the Imposter)'
 
 // ---------- NPCs ----------
 
-test('NPC crewmates walk to their tasks and finish them', () => {
+test('NPC workmates walk to their tasks and finish them', () => {
   const { room, run } = started(2, 19);
   run(sec(60));
-  const busy = room.seats.filter((s) => s.kind === 'npc' && s.role === 'crew' && s.tasks.some((t) => t.done));
+  const busy = room.seats.filter((s) => s.kind === 'npc' && s.role === 'staff' && s.tasks.some((t) => t.done));
   assert.ok(busy.length >= 3, `NPCs got tasks done (${busy.length})`);
   assert.ok(room.seats.every((s) => MAP.isWalkable(s.x, s.y) || !s.alive), 'nobody walked through walls');
 });
 
-test('a dead NPC crewmate keeps doing its tasks as a ghost', () => {
+test('a dead NPC workmate keeps doing its tasks as a ghost', () => {
   const { room, run } = started(2, 23);
-  const ghost = room.seats.find((s) => s.kind === 'npc' && s.role === 'crew');
+  const ghost = room.seats.find((s) => s.kind === 'npc' && s.role === 'staff');
   ghost.alive = false;
   ghost.tasks.forEach((t) => { t.done = false; });
   room.bodies = [];
@@ -383,7 +383,7 @@ test('a dead NPC crewmate keeps doing its tasks as a ghost', () => {
 
 test('an NPC that sees the kill reports it and votes the killer out', () => {
   const { room, run, imp, victim } = setupKill(4, 21);
-  const witness = room.seats.find((s) => s.kind === 'npc' && s.role === 'crew');
+  const witness = room.seats.find((s) => s.kind === 'npc' && s.role === 'staff');
   Object.assign(witness, { x: victim.x + 150, y: victim.y });
   witness.npc.wait = 0;
   imp.killCooldown = 0;
@@ -413,19 +413,19 @@ test('holding Shift runs at double speed', () => {
 test('bots pile on to the front runner, and suspect whoever they saw near the victim', () => {
   const { room, run } = started(2, 9);
   freezeNpcs(room);
-  const crew = room.seats.filter((s) => s.kind === 'npc' && s.role === 'crew');
-  const [bot, suspect] = crew;
+  const staff = room.seats.filter((s) => s.kind === 'npc' && s.role === 'staff');
+  const [bot, suspect] = staff;
   bot.seen.set(suspect.n, { tick: room.tick, x: 1000, y: 1000 });
-  room.kill(imposterOf(room), Object.assign(crew[2], { x: 1050, y: 1000 }));
+  room.kill(imposterOf(room), Object.assign(staff[2], { x: 1050, y: 1000 }));
   assert.ok(room.npcSuspects(bot).some((x) => x.n === suspect.n), 'seen near the victim');
-  room.callMeeting(crew[3], 'emergency');
+  room.callMeeting(staff[3], 'emergency');
   run(sec(15) + 1);
   assert.equal(room.phase, 'vote');
-  // Three votes against one crewmate: an undecided bot joins in almost every time.
-  const target = crew[5];
-  [crew[6], crew[7], crew[8]].forEach((s) => room.castVote(s, target.n));
+  // Three votes against one workmate: an undecided bot joins in almost every time.
+  const target = staff[5];
+  [staff[6], staff[7], staff[8]].forEach((s) => room.castVote(s, target.n));
   let joined = 0;
-  for (let i = 0; i < 50; i++) if (room.npcDecideVote(crew[9]) === target.n) joined++;
+  for (let i = 0; i < 50; i++) if (room.npcDecideVote(staff[9]) === target.n) joined++;
   assert.ok(joined > 35, `joined ${joined}/50`);
 });
 
@@ -438,7 +438,7 @@ test('a whole game plays out on its own and ends with a winner', () => {
     ctx.run(sec(60 * 30));
     const over = ctx.last('gameOver');
     assert.ok(over, `seed ${seed}: the game finished`);
-    assert.ok(['crew', 'imposter'].includes(over.data.winner));
+    assert.ok(['staff', 'imposter'].includes(over.data.winner));
     assert.equal(ctx.isRunning(), false);
   }
 });

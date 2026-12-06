@@ -1,13 +1,13 @@
-// Authoritative Among Mates game engine, following the rules of Among Us. Runs in the host's browser
-// (window.AmongmatesEngine) and in Node for tests (require). It knows nothing about networking: the
+// Authoritative Office Imposter game engine (social deduction). Runs in the host's browser
+// (window.OfficeEngine) and in Node for tests (require). It knows nothing about networking: the
 // caller supplies broadcast(event, data) and send(playerId, event, data).
 //
-// 2-8 real players; NPC crewmates fill the ship up to 15. There's 1 Imposter: a random real player
+// 2-8 real players; NPC workmates fill the office up to 15. There's 1 Imposter: a random real player
 // once there are 4 or more of them, otherwise an NPC. Real players can join mid-round (they take
 // over an NPC's seat) and a player who leaves mid-round hands their seat back to an NPC.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./map.js'));
-  else root.AmongmatesEngine = factory(root.AmongmatesMap);
+  else root.OfficeEngine = factory(root.OfficeMap);
 })(typeof self !== 'undefined' ? self : this, (MAP) => {
   const TICK_RATE = 20;
   const sec = (s) => Math.round(s * TICK_RATE);
@@ -24,13 +24,13 @@
   const KILL_RANGE = 75;
   const REPORT_RANGE = 110;
   const USE_RANGE = 70;
-  const VENT_RANGE = 55;
+  const DUCT_RANGE = 55;
   const KILL_COOLDOWN = sec(22);
   const FIRST_KILL_COOLDOWN = sec(12);
   const SABOTAGE_COOLDOWN = sec(30);
   const BUTTON_COOLDOWN = sec(15);
-  const REACTOR_TIME = sec(40);
-  const REACTOR_FIX = sec(3);
+  const SERVER_TIME = sec(40);
+  const SERVER_FIX = sec(3);
   const INTRO = sec(4);
   const DISCUSS = sec(15);
   const VOTE = sec(30);
@@ -103,17 +103,17 @@
     // Adds a player without messaging anyone; call announceJoin() after acknowledging the joiner.
     join(id, preferredName) {
       if (this.players.has(id)) return { ok: false, error: 'Already in this room.' };
-      if (this.players.size >= MAX_PLAYERS) return { ok: false, error: 'This ship is full (max 8 players)!' };
+      if (this.players.size >= MAX_PLAYERS) return { ok: false, error: 'This office is full (max 8 players)!' };
       const taken = new Set([...this.players.values()].map((p) => p.number));
       let number = 1;
       while (taken.has(number)) number++;
       let name;
       let color;
       if (this.started) {
-        // Mid-round: take over an NPC's seat (alive crew first), keeping its name and colour so the
+        // Mid-round: take over an NPC's seat (alive staff first), keeping its name and colour so the
         // round carries on seamlessly.
         const seat = this.pickSeatForJoiner();
-        if (!seat) return { ok: false, error: 'This ship is full (max 8 players)!' };
+        if (!seat) return { ok: false, error: 'This office is full (max 8 players)!' };
         seat.kind = 'player';
         seat.playerId = id;
         seat.input = { ...EMPTY_MOVE };
@@ -134,8 +134,8 @@
 
     pickSeatForJoiner() {
       const npcs = this.seats.filter((s) => s.kind === 'npc');
-      return npcs.find((s) => s.alive && s.role === 'crew')
-        || npcs.find((s) => s.role === 'crew')
+      return npcs.find((s) => s.alive && s.role === 'staff')
+        || npcs.find((s) => s.role === 'staff')
         || npcs.find((s) => s.alive)
         || npcs[0];
     }
@@ -193,18 +193,18 @@
           color: p ? p.color : npcColors[i - real.length].hex,
           x: spawn.x,
           y: spawn.y,
-          facing: spawn.x > MAP.EMERGENCY_BUTTON.x ? -1 : 1,
+          facing: spawn.x > MAP.MEETING_BUTTON.x ? -1 : 1,
           moving: false,
           alive: true,
-          role: 'crew',
+          role: 'staff',
           tasks: [],
           emergencyLeft: 1,
           input: { ...EMPTY_MOVE },
           killCooldown: 0,
-          ventCooldown: 0,
+          ductCooldown: 0,
           witnessed: new Set(),
           seen: new Map(), // bots: seat n -> { tick, x, y } of when they last saw them
-          sus: {}, // bots: how suspicious each seat is
+          suspicion: {}, // bots: how suspicious each seat is
           npc: p ? null : this.newNpcState(),
         });
       }
@@ -245,9 +245,9 @@
     /**
      * { type: 'move', up, down, left, right }   which direction keys are held
      * { type: 'task', station }                 finished a task's mini-game
-     * { type: 'use', what: 'emergency'|'lights' } press the emergency button / fix the lights
-     * { type: 'report' }  { type: 'kill' }  { type: 'vent' }
-     * { type: 'sabotage', kind: 'lights'|'reactor' }
+     * { type: 'use', what: 'emergency'|'power' } ring the all-hands bell / fix the power
+     * { type: 'report' }  { type: 'kill' }  { type: 'duct' }
+     * { type: 'sabotage', kind: 'power'|'server' }
      * { type: 'vote', target: seatNumber|'skip' }
      */
     input(id, msg) {
@@ -265,7 +265,7 @@
         case 'use':
           if (!play || !seat.alive) break;
           if (msg.what === 'emergency') this.pressButton(seat);
-          else if (msg.what === 'lights') this.fixLights(seat);
+          else if (msg.what === 'power') this.fixPower(seat);
           break;
         case 'report':
           if (play) this.report(seat);
@@ -273,8 +273,8 @@
         case 'kill':
           if (play) this.tryKill(seat);
           break;
-        case 'vent':
-          if (play) this.vent(seat);
+        case 'duct':
+          if (play) this.duct(seat);
           break;
         case 'sabotage':
           if (play) this.startSabotage(seat, msg.kind);
@@ -289,7 +289,7 @@
     // ---------- Actions ----------
 
     completeTask(seat, stationId) {
-      if (seat.role !== 'crew') return false;
+      if (seat.role !== 'staff') return false;
       const task = seat.tasks.find((t) => t.station === stationId && !t.done);
       const station = MAP.STATIONS.find((s) => s.id === stationId);
       if (!task || !station || !within(seat, station, USE_RANGE + 25)) return false;
@@ -302,18 +302,18 @@
 
     pressButton(seat) {
       if (seat.emergencyLeft <= 0 || this.buttonCooldown > 0) return false;
-      if (this.sabotage && this.sabotage.kind === 'reactor') return false;
-      if (!within(seat, MAP.EMERGENCY_BUTTON, USE_RANGE + 20)) return false;
+      if (this.sabotage && this.sabotage.kind === 'server') return false;
+      if (!within(seat, MAP.MEETING_BUTTON, USE_RANGE + 20)) return false;
       seat.emergencyLeft--;
       this.sendPrivate(seat);
       this.callMeeting(seat, 'emergency');
       return true;
     }
 
-    fixLights(seat) {
-      if (!this.sabotage || this.sabotage.kind !== 'lights' || !within(seat, MAP.LIGHTS_PANEL, USE_RANGE + 20)) return false;
+    fixPower(seat) {
+      if (!this.sabotage || this.sabotage.kind !== 'power' || !within(seat, MAP.FUSE_BOX, USE_RANGE + 20)) return false;
       this.sabotage = null;
-      this.events.push({ type: 'fixed', kind: 'lights' });
+      this.events.push({ type: 'fixed', kind: 'power' });
       return true;
     }
 
@@ -328,7 +328,7 @@
     tryKill(seat) {
       if (seat.role !== 'imposter' || !seat.alive || seat.killCooldown > 0) return false;
       const target = this.seats
-        .filter((s) => s.alive && s.role === 'crew' && within(seat, s, KILL_RANGE))
+        .filter((s) => s.alive && s.role === 'staff' && within(seat, s, KILL_RANGE))
         .sort((a, b) => dist2(seat, a) - dist2(seat, b))[0];
       if (!target) return false;
       this.kill(seat, target);
@@ -341,22 +341,22 @@
       victim.input = { ...EMPTY_MOVE };
       this.bodies.push({ n: victim.n, x: victim.x, y: victim.y });
       killer.killCooldown = KILL_COOLDOWN;
-      // The killer jumps onto the body, like in Among Us.
+      // The killer jumps onto the body.
       killer.x = victim.x;
       killer.y = victim.y;
       // Nearby NPCs saw it: they'll report the body and vote for the killer.
       this.seats.forEach((s) => {
-        if (s.kind !== 'npc' || !s.alive || s.role !== 'crew' || !within(s, victim, WITNESS_RANGE)) return;
+        if (s.kind !== 'npc' || !s.alive || s.role !== 'staff' || !within(s, victim, WITNESS_RANGE)) return;
         s.witnessed.add(killer.n);
         if (s.npc && s.npc.reportIn < 0) s.npc.reportIn = sec(1) + this.rand(sec(1));
       });
       // Who was each bot seeing around the victim in the last few seconds? They're now suspects.
       this.seats.forEach((s) => {
-        if (s.kind !== 'npc' || !s.alive || s.role !== 'crew') return;
+        if (s.kind !== 'npc' || !s.alive || s.role !== 'staff') return;
         s.seen.forEach((p, n) => {
           if (n === victim.n || this.tick - p.tick > sec(12)) return;
           const d = Math.hypot(p.x - victim.x, p.y - victim.y);
-          if (d < 320) s.sus[n] = (s.sus[n] || 0) + (d < 160 ? 3 : 2);
+          if (d < 320) s.suspicion[n] = (s.suspicion[n] || 0) + (d < 160 ? 3 : 2);
         });
       });
       this.events.push({ type: 'kill', killer: killer.n, victim: victim.n, x: victim.x, y: victim.y });
@@ -365,31 +365,31 @@
       this.checkWin();
     }
 
-    vent(seat) {
-      if (seat.role !== 'imposter' || !seat.alive || seat.ventCooldown > 0) return false;
-      const here = MAP.VENTS.find((v) => within(seat, v, VENT_RANGE));
+    duct(seat) {
+      if (seat.role !== 'imposter' || !seat.alive || seat.ductCooldown > 0) return false;
+      const here = MAP.DUCTS.find((v) => within(seat, v, DUCT_RANGE));
       if (!here) return false;
-      const group = MAP.VENTS.filter((v) => v.group === here.group);
+      const group = MAP.DUCTS.filter((v) => v.group === here.group);
       const next = group[(group.indexOf(here) + 1) % group.length];
       seat.x = next.x;
       seat.y = next.y;
-      seat.ventCooldown = sec(0.6);
-      // Bots who see someone pop in or out of a vent know exactly who it is.
+      seat.ductCooldown = sec(0.6);
+      // Bots who see someone pop in or out of a duct know exactly who it is.
       this.seats.forEach((s) => {
-        if (s.kind === 'npc' && s.alive && s.role === 'crew' && (within(s, here, NPC_VISION) || within(s, next, NPC_VISION))) s.witnessed.add(seat.n);
+        if (s.kind === 'npc' && s.alive && s.role === 'staff' && (within(s, here, NPC_VISION) || within(s, next, NPC_VISION))) s.witnessed.add(seat.n);
       });
-      this.events.push({ type: 'vent', n: seat.n, from: here.id, to: next.id });
+      this.events.push({ type: 'duct', n: seat.n, from: here.id, to: next.id });
       return true;
     }
 
     startSabotage(seat, kind) {
       if (seat.role !== 'imposter' || !seat.alive || this.sabotage || this.sabotageCooldown > 0) return false;
-      if (kind !== 'lights' && kind !== 'reactor') return false;
-      this.sabotage = { kind, ticksLeft: kind === 'reactor' ? REACTOR_TIME : -1, fix: 0 };
+      if (kind !== 'power' && kind !== 'server') return false;
+      this.sabotage = { kind, ticksLeft: kind === 'server' ? SERVER_TIME : -1, fix: 0 };
       this.sabotageCooldown = SABOTAGE_COOLDOWN;
       // Some NPCs head off to fix it.
       this.seats.forEach((s) => {
-        if (s.kind === 'npc' && s.alive && s.role === 'crew' && this.random() < (kind === 'reactor' ? 0.35 : 0.2)) {
+        if (s.kind === 'npc' && s.alive && s.role === 'staff' && this.random() < (kind === 'server' ? 0.35 : 0.2)) {
           s.npc.mode = 'fix';
           s.npc.path = null;
         }
@@ -435,7 +435,7 @@
       this.seats.forEach((o) => {
         if (!o.alive || o.n === seat.n) return;
         let score = seat.witnessed.has(o.n) ? 10 : 0;
-        score += seat.sus[o.n] || 0;
+        score += seat.suspicion[o.n] || 0;
         if (score > 0) scores[o.n] = score;
       });
       return Object.entries(scores).map(([n, score]) => ({ n: Number(n), score })).sort((a, b) => b.score - a.score);
@@ -462,10 +462,10 @@
       const { leader, count, cast } = this.voteLeader(seat.n);
       const leaderOk = leader !== null && this.seats[leader] && this.seats[leader].alive;
       if (seat.role === 'imposter') {
-        // Blend in: go with the crowd, or push suspicion onto a random crewmate.
+        // Blend in: go with the crowd, or push suspicion onto a random workmate.
         if (leaderOk && count >= 1) return leader;
-        const crew = this.seats.filter((s) => s.alive && s.role === 'crew');
-        return crew.length && this.random() < 0.45 ? crew[this.rand(crew.length)].n : 'skip';
+        const staff = this.seats.filter((s) => s.alive && s.role === 'staff');
+        return staff.length && this.random() < 0.45 ? staff[this.rand(staff.length)].n : 'skip';
       }
       const suspects = this.npcSuspects(seat);
       const top = suspects[0];
@@ -477,7 +477,7 @@
     }
 
     npcPlanVote(seat) {
-      const top = seat.role === 'crew' ? this.npcSuspects(seat)[0] : null;
+      const top = seat.role === 'staff' ? this.npcSuspects(seat)[0] : null;
       const sure = top && top.score >= 4;
       seat.npc.voteFor = this.npcDecideVote(seat);
       // Eyewitnesses speak up first; everyone else waits to see which way the room is leaning.
@@ -526,14 +526,14 @@
       this.bodies = [];
       this.phase = 'play';
       this.buttonCooldown = BUTTON_COOLDOWN;
-      // Everyone back around the Cafeteria table.
+      // Everyone back around the Boardroom table.
       this.seats.forEach((s, i) => {
         if (s.alive) {
           s.x = MAP.SPAWNS[i].x;
           s.y = MAP.SPAWNS[i].y;
         }
         s.seen.clear();
-        Object.keys(s.sus).forEach((n) => { s.sus[n] /= 2; });
+        Object.keys(s.suspicion).forEach((n) => { s.suspicion[n] /= 2; });
         if (s.role === 'imposter') s.killCooldown = KILL_COOLDOWN;
         if (s.npc) Object.assign(s.npc, this.newNpcState());
       });
@@ -544,21 +544,21 @@
     // ---------- Winning ----------
 
     totals() {
-      const crew = this.seats.filter((s) => s.role === 'crew');
-      const total = crew.reduce((t, s) => t + s.tasks.length, 0);
-      const done = crew.reduce((t, s) => t + s.tasks.filter((x) => x.done).length, 0);
+      const staff = this.seats.filter((s) => s.role === 'staff');
+      const total = staff.reduce((t, s) => t + s.tasks.length, 0);
+      const done = staff.reduce((t, s) => t + s.tasks.filter((x) => x.done).length, 0);
       return { total, done };
     }
 
     checkWin() {
       if (!this.started) return true;
       const imposter = this.seats.find((s) => s.role === 'imposter');
-      const crewAlive = this.seats.filter((s) => s.alive && s.role === 'crew').length;
+      const staffAlive = this.seats.filter((s) => s.alive && s.role === 'staff').length;
       const { total, done } = this.totals();
       let result = null;
-      if (!imposter.alive) result = { winner: 'crew', reason: 'ejected' };
-      else if (done >= total) result = { winner: 'crew', reason: 'tasks' };
-      else if (crewAlive <= 1) result = { winner: 'imposter', reason: 'kills' };
+      if (!imposter.alive) result = { winner: 'staff', reason: 'ejected' };
+      else if (done >= total) result = { winner: 'staff', reason: 'tasks' };
+      else if (staffAlive <= 1) result = { winner: 'imposter', reason: 'kills' };
       if (!result) return false;
       // A meeting's ejection screen finishes first.
       if (this.phase === 'result') return false;
@@ -611,20 +611,20 @@
       if (this.sabotageCooldown > 0 && !this.sabotage) this.sabotageCooldown--;
       this.seats.forEach((s) => {
         if (s.killCooldown > 0 && s.alive) s.killCooldown--;
-        if (s.ventCooldown > 0) s.ventCooldown--;
+        if (s.ductCooldown > 0) s.ductCooldown--;
         if (s.kind === 'npc') this.stepNpc(s);
-        if (this.tick % 5 === 0 && s.kind === 'npc' && s.alive && s.role === 'crew') this.npcLook(s);
+        if (this.tick % 5 === 0 && s.kind === 'npc' && s.alive && s.role === 'staff') this.npcLook(s);
         this.move(s);
       });
-      // Reactor meltdown: someone has to stand at the panel for a few seconds.
-      if (this.sabotage && this.sabotage.kind === 'reactor') {
-        const fixing = this.seats.some((s) => s.alive && within(s, MAP.REACTOR_PANEL, USE_RANGE + 10));
+      // Server room overheating: someone has to stand at the cooling panel for a few seconds.
+      if (this.sabotage && this.sabotage.kind === 'server') {
+        const fixing = this.seats.some((s) => s.alive && within(s, MAP.SERVER_PANEL, USE_RANGE + 10));
         this.sabotage.fix = fixing ? this.sabotage.fix + 1 : 0;
-        if (this.sabotage.fix >= REACTOR_FIX) {
+        if (this.sabotage.fix >= SERVER_FIX) {
           this.sabotage = null;
-          this.events.push({ type: 'fixed', kind: 'reactor' });
+          this.events.push({ type: 'fixed', kind: 'server' });
         } else if (--this.sabotage.ticksLeft <= 0) {
-          this.endGame('imposter', 'reactor');
+          this.endGame('imposter', 'server');
           return;
         }
       }
@@ -684,7 +684,7 @@
         return;
       }
       // Report a body it saw (or happens to walk past).
-      if (s.role === 'crew') {
+      if (s.role === 'staff') {
         if (npc.reportIn > 0) npc.reportIn--;
         const body = this.bodies.find((b) => within(s, b, NPC_SEE_BODY));
         if (body && npc.reportIn < 0) npc.reportIn = sec(0.8) + this.rand(sec(1));
@@ -697,11 +697,11 @@
           }
         }
       }
-      // The Imposter NPC strikes when it catches a crewmate alone.
+      // The Imposter NPC strikes when it catches a workmate alone.
       if (s.role === 'imposter' && s.killCooldown <= 0) {
-        const target = this.seats.find((t) => t.alive && t.role === 'crew' && within(s, t, KILL_RANGE));
+        const target = this.seats.find((t) => t.alive && t.role === 'staff' && within(s, t, KILL_RANGE));
         if (target) {
-          const witnesses = this.seats.filter((o) => o.alive && o.role === 'crew' && o !== target && within(o, target, WITNESS_RANGE));
+          const witnesses = this.seats.filter((o) => o.alive && o.role === 'staff' && o !== target && within(o, target, WITNESS_RANGE));
           if (!witnesses.length) {
             this.kill(s, target);
             npc.goal = null;
@@ -709,7 +709,7 @@
             return;
           }
         }
-        if (!this.sabotage && this.sabotageCooldown <= 0 && this.random() < 0.002) this.startSabotage(s, this.random() < 0.4 ? 'reactor' : 'lights');
+        if (!this.sabotage && this.sabotageCooldown <= 0 && this.random() < 0.002) this.startSabotage(s, this.random() < 0.4 ? 'server' : 'power');
       }
       if (npc.wait > 0) {
         npc.wait--;
@@ -762,15 +762,15 @@
         if (o === s || !o.alive || !within(s, o, NPC_VISION)) return;
         s.seen.set(o.n, { tick: this.tick, x: o.x, y: o.y });
         if (this.bodies.some((b) => within(o, b, 90) && within(s, b, NPC_VISION))) {
-          s.sus[o.n] = Math.min(6, (s.sus[o.n] || 0) + 0.5);
+          s.suspicion[o.n] = Math.min(6, (s.suspicion[o.n] || 0) + 0.5);
         }
       });
     }
 
-    // A dead crewmate NPC floats (through walls) from task to task, like a player's ghost.
+    // A dead workmate NPC floats (through walls) from task to task, like a player's ghost.
     stepGhostNpc(s) {
       const npc = s.npc;
-      if (s.role !== 'crew') return;
+      if (s.role !== 'staff') return;
       if (npc.wait > 0) {
         if (--npc.wait === 0 && npc.onWaitDone) {
           const done = npc.onWaitDone;
@@ -802,11 +802,11 @@
       const npc = s.npc;
       let goal = null;
       if (npc.mode === 'fix' && this.sabotage) {
-        goal = this.sabotage.kind === 'reactor' ? { ...MAP.REACTOR_PANEL, kind: 'reactor' } : { ...MAP.LIGHTS_PANEL, kind: 'lights' };
+        goal = this.sabotage.kind === 'server' ? { ...MAP.SERVER_PANEL, kind: 'server' } : { ...MAP.FUSE_BOX, kind: 'power' };
       } else if (s.role === 'imposter' && this.random() < 0.5) {
-        // Hunt: follow a random crewmate.
-        const crew = this.seats.filter((t) => t.alive && t.role === 'crew');
-        const prey = crew[this.rand(crew.length)];
+        // Hunt: follow a random workmate.
+        const staff = this.seats.filter((t) => t.alive && t.role === 'staff');
+        const prey = staff[this.rand(staff.length)];
         if (prey) goal = { x: prey.x, y: prey.y, hunt: true };
       } else {
         npc.mode = 'idle';
@@ -837,10 +837,10 @@
         npc.onWaitDone = () => this.completeTask(s, station);
       } else if (goal.hunt) {
         npc.wait = sec(0.5);
-      } else if (goal.kind === 'lights') {
-        this.fixLights(s);
+      } else if (goal.kind === 'power') {
+        this.fixPower(s);
         npc.mode = 'idle';
-      } else if (goal.kind === 'reactor') {
+      } else if (goal.kind === 'server') {
         npc.wait = this.sabotage ? sec(4) : 0;
         npc.mode = 'idle';
       } else {
@@ -957,8 +957,8 @@
     FIRST_KILL_COOLDOWN,
     USE_RANGE,
     REPORT_RANGE,
-    VENT_RANGE,
-    REACTOR_TIME,
+    DUCT_RANGE,
+    SERVER_TIME,
     COLORS,
     NAMES,
     sec,

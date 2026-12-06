@@ -1,12 +1,12 @@
-// Peer-to-peer networking for Among Mates. No game server is needed:
+// Peer-to-peer networking for Office Imposter. No game server is needed:
 // - The host's browser runs the authoritative GameRoom from engine.js and registers the PeerJS
-//   id `amongmates-v1-<ROOMCODE>`, so the 4-letter room code is all mates need to connect.
+//   id `officeimposter-v1-<ROOMCODE>`, so the 4-letter room code is all mates need to connect.
 // - Joiners open a WebRTC data channel to the host and only send input; the host streams state back.
-// - Link rooms (e.g. /amongmates/mate): the first visitor hosts, later visitors join. If the host leaves,
+// - Link rooms (e.g. /office-imposter/mate): the first visitor hosts, later visitors join. If the host leaves,
 //   the remaining players hand hosting to the next player, so the room lives while anyone is in it.
 // The API mirrors the Socket.IO calls client.js used: net.on(event, fn) and net.emit(event, ...args, ack).
 (function () {
-  const PEER_PREFIX = 'amongmates-v1-';
+  const PEER_PREFIX = 'officeimposter-v1-';
   const CONNECT_TIMEOUT_MS = 12000;
   // Once the matchmaking server's answered, how long to wait for the room's host before moving on.
   const HOST_TIMEOUT_MS = 8000;
@@ -35,7 +35,7 @@
     if (iceServersPromise) return iceServersPromise;
     iceServersPromise = (async () => {
       const stun = [{ urls: 'stun:stun.l.google.com:19302' }];
-      const url = (window.AMONGMATES_CONFIG || {}).turnCredentialsUrl;
+      const url = (window.OFFICE_IMPOSTER_CONFIG || {}).turnCredentialsUrl;
       if (!url) return stun;
       try {
         const controller = new AbortController();
@@ -58,7 +58,7 @@
     const upper = String(name || '').trim().toUpperCase();
     return ROOM_NAME_RE.test(upper) ? upper : null;
   }
-  const { GameRoom, generateRoomCode } = window.AmongmatesEngine;
+  const { GameRoom, generateRoomCode } = window.OfficeEngine;
 
   // Browsers throttle timers in background tabs to ~1/s; a worker timer keeps the host's game loop at full speed.
   function createTicker() {
@@ -400,5 +400,5 @@
 
   getIceServers().then((servers) => { iceServers = servers; });
 
-  window.AmongmatesNet = { createNet, normaliseRoomName };
+  window.OfficeNet = { createNet, normaliseRoomName };
 })();

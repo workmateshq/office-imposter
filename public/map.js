@@ -1,9 +1,9 @@
-// The Among Mates spaceship: rooms joined by corridors, plus task stations, vents and the
-// emergency button. Shared by the host's engine, every player's renderer and the Node tests.
+// The Office Imposter floor plan: rooms joined by hallways, plus job stations, air-con ducts and
+// the all-hands bell. Shared by the host's engine, every player's renderer and the Node tests.
 // The walkable area is the union of the room and corridor rectangles; walls are drawn around it.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.AmongmatesMap = factory();
+  else root.OfficeMap = factory();
 })(typeof self !== 'undefined' ? self : this, () => {
   const WIDTH = 2400;
   const HEIGHT = 1460;
@@ -11,87 +11,97 @@
 
   // [id, label, x0, y0, x1, y1, floor colour]
   const ROOMS = [
-    ['upperEngine', 'Upper Engine', 120, 120, 460, 420, '#4a5468'],
-    ['reactor', 'Reactor', 40, 560, 330, 880, '#4f4a68'],
-    ['lowerEngine', 'Lower Engine', 120, 1020, 460, 1320, '#4a5468'],
-    ['security', 'Security', 470, 560, 690, 820, '#4d5a5a'],
-    ['medbay', 'MedBay', 620, 250, 880, 530, '#4a6466'],
-    ['cafeteria', 'Cafeteria', 960, 80, 1480, 560, '#5b6475'],
-    ['weapons', 'Weapons', 1720, 100, 2060, 400, '#535a6e'],
-    ['o2', 'O2', 1640, 560, 1880, 760, '#4a6458'],
-    ['navigation', 'Navigation', 2060, 580, 2360, 900, '#4b5670'],
-    ['shields', 'Shields', 1800, 1040, 2200, 1340, '#565472'],
-    ['comms', 'Communications', 1360, 1140, 1640, 1400, '#4e566a'],
-    ['storage', 'Storage', 960, 820, 1340, 1300, '#5a5a52'],
-    ['admin', 'Admin', 1440, 640, 1700, 900, '#56506a'],
-    ['electrical', 'Electrical', 620, 940, 880, 1200, '#5a5446'],
+    ['reception', 'Reception', 100, 100, 500, 440, '#5d6a78'],
+    ['kitchen', 'Kitchen', 600, 80, 960, 400, '#6b6a5e'],
+    ['boardroom', 'Boardroom', 1060, 80, 1560, 520, '#6a5a4c'],
+    ['ceo', 'Corner Office', 1680, 100, 2020, 400, '#5b5468'],
+    ['printRoom', 'Print Room', 2100, 140, 2360, 460, '#5a6260'],
+    ['it', 'IT', 60, 580, 360, 900, '#4c5a66'],
+    ['openPlan', 'Open Plan', 480, 580, 1380, 940, '#566275'],
+    ['hr', 'HR', 1500, 620, 1780, 900, '#64596a'],
+    ['breakRoom', 'Break Room', 1900, 580, 2320, 900, '#5e6852'],
+    ['serverRoom', 'Server Room', 60, 1020, 380, 1340, '#46505e'],
+    ['mailRoom', 'Mail Room', 500, 1060, 820, 1340, '#665f52'],
+    ['archives', 'Archives', 940, 1020, 1340, 1380, '#5c5a50'],
+    ['wellness', 'Wellness Room', 1460, 1060, 1760, 1360, '#4f6660'],
+    ['storeroom', 'Storeroom', 1880, 1040, 2300, 1340, '#5f5a56'],
   ].map(([id, label, x0, y0, x1, y1, floor]) => ({ id, label, x0, y0, x1, y1, floor }));
 
-  // Corridors overlap the rooms they join, so the walkable area is continuous.
+  // Hallways overlap the rooms they join, so the walkable area is continuous.
   const CORRIDORS = [
-    [420, 180, 1000, 290], // Upper Engine - MedBay - Cafeteria
-    [220, 380, 330, 1060], // Upper Engine - Reactor - Lower Engine
-    [300, 640, 510, 750], // Reactor corridor - Security
-    [420, 1100, 1000, 1210], // Lower Engine - Electrical - Storage
-    [1160, 520, 1270, 860], // Cafeteria - Storage
-    [1440, 190, 1760, 300], // Cafeteria - Weapons
-    [1900, 360, 2010, 720], // Weapons - O2/Navigation
-    [1840, 620, 2100, 720], // O2 - Navigation
-    [2100, 860, 2210, 1080], // Navigation - Shields
-    [1600, 1180, 1840, 1290], // Shields - Communications
-    [1300, 1180, 1400, 1290], // Storage - Communications
-    [1300, 820, 1480, 930], // Storage - Admin
+    [460, 200, 640, 310], // Reception - Kitchen
+    [920, 180, 1100, 290], // Kitchen - Boardroom
+    [1520, 180, 1720, 290], // Boardroom - Corner Office
+    [1980, 220, 2140, 330], // Corner Office - Print Room
+    [160, 400, 270, 620], // Reception - IT
+    [160, 860, 270, 1060], // IT - Server Room
+    [320, 700, 520, 810], // IT - Open Plan
+    [1180, 480, 1290, 620], // Boardroom - Open Plan
+    [1340, 700, 1540, 810], // Open Plan - HR
+    [1740, 700, 1940, 810], // HR - Break Room
+    [2180, 420, 2290, 620], // Print Room - Break Room
+    [340, 1150, 540, 1260], // Server Room - Mail Room
+    [780, 1150, 980, 1260], // Mail Room - Archives
+    [1080, 900, 1190, 1060], // Open Plan - Archives
+    [1300, 1150, 1500, 1260], // Archives - Wellness Room
+    [1720, 1150, 1920, 1260], // Wellness Room - Storeroom
+    [2040, 860, 2150, 1080], // Break Room - Storeroom
   ].map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 }));
 
   const AREAS = [...ROOMS, ...CORRIDORS];
 
-  // Crewmate tasks. type picks the mini-game: wires, swipe, download, shields (click targets) or hold.
+  // Office jobs. type picks the mini-game: wires (patch cables), swipe (clock in), download
+  // (send/back up/print), shields (close pop-ups / swat flies) or hold (press and hold).
   const STATIONS = [
-    ['elecWires', 'Fix Wiring', 'wires', 'electrical', 690, 1000],
-    ['storageWires', 'Fix Wiring', 'wires', 'storage', 1020, 880],
-    ['adminWires', 'Fix Wiring', 'wires', 'admin', 1640, 700],
-    ['adminSwipe', 'Swipe Card', 'swipe', 'admin', 1500, 850],
-    ['cafDownload', 'Download Data', 'download', 'cafeteria', 1420, 140],
-    ['commsUpload', 'Upload Data', 'download', 'comms', 1580, 1200],
-    ['navDownload', 'Download Data', 'download', 'navigation', 2300, 650],
-    ['shieldsPrime', 'Prime Shields', 'shields', 'shields', 2140, 1280],
-    ['weaponsAsteroids', 'Clear Asteroids', 'shields', 'weapons', 2000, 160],
-    ['upperFuel', 'Fuel Engine', 'hold', 'upperEngine', 180, 180],
-    ['lowerFuel', 'Fuel Engine', 'hold', 'lowerEngine', 180, 1260],
-    ['o2Garbage', 'Empty Garbage', 'hold', 'o2', 1820, 620],
-    ['storageGarbage', 'Empty Garbage', 'hold', 'storage', 1280, 1240],
-    ['medScan', 'Submit Scan', 'hold', 'medbay', 700, 470],
+    ['itWires', 'Patch the Network', 'wires', 'it', 300, 640],
+    ['openWires', 'Untangle Cables', 'wires', 'openPlan', 540, 880],
+    ['hrPhones', 'Fix the Phone Lines', 'wires', 'hr', 1720, 680],
+    ['clockIn', 'Clock In', 'swipe', 'reception', 440, 160],
+    ['ceoReport', 'Send the Report', 'download', 'ceo', 1960, 160],
+    ['archBackup', 'Back Up Files', 'download', 'archives', 1280, 1080],
+    ['printSlides', 'Print the Slides', 'download', 'printRoom', 2300, 200],
+    ['openPopups', 'Close Pop-ups', 'shields', 'openPlan', 1320, 640],
+    ['kitchenFlies', 'Swat Flies', 'shields', 'kitchen', 900, 140],
+    ['coffee', 'Refill the Coffee', 'hold', 'kitchen', 660, 340],
+    ['plants', 'Water the Plants', 'hold', 'reception', 160, 380],
+    ['shred', 'Shred Files', 'hold', 'mailRoom', 560, 1280],
+    ['printer', 'Fix the Printer', 'hold', 'printRoom', 2160, 400],
+    ['wifi', 'Reboot the Wi-Fi', 'hold', 'breakRoom', 2260, 840],
+    ['bins', 'Empty the Bins', 'hold', 'storeroom', 2240, 1280],
+    ['cooler', 'Refill the Water Cooler', 'hold', 'wellness', 1700, 1300],
   ].map(([id, label, type, room, x, y]) => ({ id, label, type, room, x, y }));
 
-  const EMERGENCY_BUTTON = { x: 1220, y: 320 };
-  const LIGHTS_PANEL = { x: 830, y: 1000, room: 'electrical' };
-  const REACTOR_PANEL = { x: 90, y: 720, room: 'reactor' };
+  // The all-hands bell sits on the Boardroom table.
+  const MEETING_BUTTON = { x: 1310, y: 300 };
+  const FUSE_BOX = { x: 100, y: 860, room: 'it' };
+  const SERVER_PANEL = { x: 110, y: 1290, room: 'serverRoom' };
 
-  // Vents in the same group are joined: the Imposter hops along the group in order.
-  const VENTS = [
-    ['ueVent', 'A', 410, 370],
-    ['reactorVent', 'A', 90, 620],
-    ['leVent', 'A', 410, 1070],
-    ['medVent', 'B', 830, 480],
-    ['secVent', 'B', 640, 770],
-    ['elecVent', 'B', 830, 1150],
-    ['cafVent', 'C', 1430, 510],
-    ['adminVent', 'C', 1650, 850],
-    ['weaponsVent', 'D', 1770, 360],
-    ['navVent', 'D', 2310, 850],
-    ['shieldsVent', 'D', 1850, 1090],
+  // Air-con ducts in the same group are joined: the Imposter crawls along the group in order.
+  const DUCTS = [
+    ['recDuct', 'A', 460, 400],
+    ['itDuct', 'A', 100, 620],
+    ['serverDuct', 'A', 340, 1300],
+    ['kitchenDuct', 'B', 640, 130],
+    ['openDuct', 'B', 740, 900],
+    ['mailDuct', 'B', 780, 1300],
+    ['boardDuct', 'C', 1520, 480],
+    ['hrDuct', 'C', 1540, 860],
+    ['archDuct', 'C', 990, 1340],
+    ['ceoDuct', 'D', 1720, 360],
+    ['breakDuct', 'D', 1950, 860],
+    ['storeDuct', 'D', 1930, 1300],
   ].map(([id, group, x, y]) => ({ id, group, x, y }));
 
-  // Everyone starts in a ring around the Cafeteria table.
+  // Everyone starts in a ring around the Boardroom table.
   const SPAWNS = Array.from({ length: 15 }, (_, i) => {
     const a = (i / 15) * Math.PI * 2 - Math.PI / 2;
-    return { x: Math.round(EMERGENCY_BUTTON.x + Math.cos(a) * 160), y: Math.round(EMERGENCY_BUTTON.y + Math.sin(a) * 150) };
+    return { x: Math.round(MEETING_BUTTON.x + Math.cos(a) * 170), y: Math.round(MEETING_BUTTON.y + Math.sin(a) * 150) };
   });
 
   const inside = (a, x, y) => x >= a.x0 + WALL && x <= a.x1 - WALL && y >= a.y0 + WALL && y <= a.y1 - WALL;
   const pointWalkable = (x, y) => AREAS.some((a) => inside(a, x, y));
 
-  // Can a crewmate (feet at x, y, radius r) stand here?
+  // Can a workmate (feet at x, y, radius r) stand here?
   function isWalkable(x, y, r = 12) {
     return pointWalkable(x, y) && pointWalkable(x - r, y) && pointWalkable(x + r, y)
       && pointWalkable(x, y - r * 0.5) && pointWalkable(x, y + r * 0.5);
@@ -177,7 +187,7 @@
   }
 
   return {
-    WIDTH, HEIGHT, WALL, ROOMS, CORRIDORS, AREAS, STATIONS, EMERGENCY_BUTTON, LIGHTS_PANEL, REACTOR_PANEL,
-    VENTS, SPAWNS, isWalkable, roomAt, findPath, CELL,
+    WIDTH, HEIGHT, WALL, ROOMS, CORRIDORS, AREAS, STATIONS, MEETING_BUTTON, FUSE_BOX, SERVER_PANEL,
+    DUCTS, SPAWNS, isWalkable, roomAt, findPath, CELL,
   };
 });

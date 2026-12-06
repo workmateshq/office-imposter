@@ -1,14 +1,14 @@
 (() => {
-  const socket = window.AmongmatesNet.createNet();
-  const MAP = window.AmongmatesMap;
-  const ENGINE = window.AmongmatesEngine;
-  const { TICK_RATE, KILL_RANGE, USE_RANGE, REPORT_RANGE, VENT_RANGE, REAL_IMPOSTER_FROM, MAX_PLAYERS } = ENGINE;
+  const socket = window.OfficeNet.createNet();
+  const MAP = window.OfficeMap;
+  const ENGINE = window.OfficeEngine;
+  const { TICK_RATE, KILL_RANGE, USE_RANGE, REPORT_RANGE, DUCT_RANGE, REAL_IMPOSTER_FROM, MAX_PLAYERS } = ENGINE;
   const DEBUG = /[?&]debug\b/.test(location.search);
 
   const VIEW_W = 1032;
   const VIEW_H = 645;
   const ZOOM = 1.1;
-  const VISION = { crew: 270, imposter: 380, dark: 110 };
+  const VISION = { staff: 270, imposter: 380, dark: 110 };
   const FONT = "'Just Another Hand', 'Comic Sans MS', cursive";
   const STATION_BY_ID = new Map(MAP.STATIONS.map((s) => [s.id, s]));
   const ROOM_BY_ID = new Map(MAP.ROOMS.map((r) => [r.id, r]));
@@ -22,7 +22,7 @@
   const state = {
     playerId: null,
     hostId: null,
-    linkRoom: false, // entered via a link like /amongmates/mate: no room code UI
+    linkRoom: false, // entered via a link like /office-imposter/mate: no room code UI
     lobbyPlayers: [],
     playing: false,
     roster: [],
@@ -37,9 +37,9 @@
     showMap: false,
     mini: null,
     pick: null,
-    vision: VISION.crew,
+    vision: VISION.staff,
     dpr: 1,
-    lastReactorSec: null,
+    lastServerSec: null,
     actionsKey: '',
     actions: null,
     votesShown: false,
@@ -49,9 +49,9 @@
 
   let audioCtx = null;
   let master = null;
-  let sfxOn = (() => { try { return localStorage.getItem('amongmates-sfx') !== 'off'; } catch { return true; } })();
+  let sfxOn = (() => { try { return localStorage.getItem('officeimposter-sfx') !== 'off'; } catch { return true; } })();
 
-  let reverb = null; // a long, dark space echo that every sound sends a little of itself into
+  let reverb = null; // a long, soft echo that every sound sends a little of itself into
 
   function getAudio() {
     if (!audioCtx) {
@@ -175,7 +175,7 @@
       noise({ dur: 0.6, vol: 0.25, freq: 2400, to: 180, q: 0.7, attack: 0.005, wet: 0.5 });
       tone(233, { dur: 1.6, vol: 0.05, attack: 0.3, detune: 18, wet: 0.8 });
     },
-    // Emergency meeting: a slow rising siren, twice.
+    // All-hands meeting: a slow rising siren, twice.
     meeting() {
       [0, 0.9].forEach((t) => {
         tone(392, { at: t, dur: 0.85, vol: 0.13, attack: 0.15, to: 784, detune: 6, wet: 0.6 });
@@ -200,18 +200,18 @@
       [0, 0.6, 1.2].forEach((t) => tone(220, { at: t, dur: 0.5, vol: 0.12, attack: 0.08, to: 207.7, detune: 10, lp: 1200, wet: 0.6 }));
       noise({ dur: 1.8, vol: 0.06, freq: 1800, to: 400, q: 4, attack: 0.3, wet: 0.7 });
     },
-    // Reactor countdown: a sonar ping each second.
+    // Server overheat countdown: a ping each second.
     beep() { tone(1480, { dur: 0.6, vol: 0.05, attack: 0.004, wet: 0.7 }); },
     fixed() {
       tone(523.3, { dur: 1.2, vol: 0.1, attack: 0.05, wet: 0.6 });
       tone(784, { at: 0.15, dur: 1.6, vol: 0.1, attack: 0.05, wet: 0.6 });
       chime(1568, 0.3, 0.05);
     },
-    vent() {
+    duct() {
       noise({ dur: 0.45, vol: 0.22, freq: 180, to: 900, q: 1.5, attack: 0.02, wet: 0.4 });
       tone(70, { dur: 0.35, vol: 0.18, attack: 0.005, to: 45, wet: 0.3 });
     },
-    // Ejected into space: a long rush of wind and a fading low drone.
+    // Let go: a long rush of wind and a fading low drone.
     eject() {
       noise({ dur: 3, vol: 0.16, freq: 300, to: 2400, q: 0.7, attack: 0.4, wet: 0.7 });
       tone(55, { dur: 3.5, vol: 0.15, attack: 0.6, to: 41, wet: 0.6 });
@@ -237,7 +237,7 @@
   }
   $('sfx-toggle').addEventListener('click', () => {
     sfxOn = !sfxOn;
-    try { localStorage.setItem('amongmates-sfx', sfxOn ? 'on' : 'off'); } catch { /* private mode */ }
+    try { localStorage.setItem('officeimposter-sfx', sfxOn ? 'on' : 'off'); } catch { /* private mode */ }
     applySoundPref();
     $('sfx-toggle').blur();
   });
@@ -323,14 +323,14 @@
     };
   })();
 
-  let musicOn = (() => { try { return localStorage.getItem('amongmates-music') !== 'off'; } catch { return true; } })();
+  let musicOn = (() => { try { return localStorage.getItem('officeimposter-music') !== 'off'; } catch { return true; } })();
   function applyMusicPref() {
     music.setMuted(!musicOn);
     $('music-toggle').setAttribute('aria-pressed', String(musicOn));
   }
   $('music-toggle').addEventListener('click', () => {
     musicOn = !musicOn;
-    try { localStorage.setItem('amongmates-music', musicOn ? 'on' : 'off'); } catch { /* private mode */ }
+    try { localStorage.setItem('officeimposter-music', musicOn ? 'on' : 'off'); } catch { /* private mode */ }
     applyMusicPref();
     $('music-toggle').blur();
   });
@@ -361,12 +361,22 @@
     return `rgb(${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
   }
 
-  // An original bean-shaped crewmate. (x, y) is between its feet.
-  function drawCrewmate(c, x, y, color, o = {}) {
+  // Skin and hair are picked from the player's colour, so each worker always looks the same.
+  const SKINS = ['#f3cfa8', '#e0ad82', '#c18a5e', '#8d5a3b', '#f7dcc2', '#a8714c'];
+  const HAIRS = ['#3a2a20', '#1d1b1f', '#7a4a22', '#c99a4a', '#5a3a2a', '#9a4a2a', '#2a2a33'];
+  function lookOf(color) {
+    const n = parseInt(color.slice(1), 16) || 0;
+    return { skin: SKINS[n % SKINS.length], hair: HAIRS[(n >> 5) % HAIRS.length] };
+  }
+
+  // An office worker: round head, coloured jumper, tie and a lanyard. (x, y) is between its feet.
+  // o.ko draws X eyes (knocked out).
+  function drawWorkmate(c, x, y, color, o = {}) {
     const s = o.scale || 1;
     const f = o.facing < 0 ? -1 : 1;
     const t = o.t || 0;
-    const dark = shade(color, -0.4);
+    const dark = shade(color, -0.35);
+    const { skin, hair } = lookOf(color);
     c.save();
     c.translate(x, y);
     if (o.ghost) {
@@ -380,109 +390,146 @@
     if (!o.ghost && !o.noShadow) {
       c.fillStyle = 'rgba(0,0,0,0.28)';
       c.beginPath();
-      c.ellipse(0, 0, 16, 5, 0, 0, Math.PI * 2);
+      c.ellipse(0, 0, 15, 5, 0, 0, Math.PI * 2);
       c.fill();
     }
     const step = o.moving ? Math.sin(t / 65) : 0;
-    // Backpack
-    rr(c, -21, -34, 10, 19, 4);
-    c.fillStyle = dark;
-    c.fill();
-    c.stroke();
     if (!o.ghost) {
-      rr(c, -12 + step * 3, -14 - Math.max(0, step) * 2, 11, 14, [3, 3, 5, 5]);
-      c.fillStyle = dark;
-      c.fill();
-      c.stroke();
-      rr(c, 2 - step * 3, -14 - Math.max(0, -step) * 2, 11, 14, [3, 3, 5, 5]);
-      c.fillStyle = color;
-      c.fill();
-      c.stroke();
+      // Trousers and shoes
+      [[-10, step, '#2a2e3a'], [1, -step, '#353a48']].forEach(([lx, k, col]) => {
+        rr(c, lx + k * 3, -15 - Math.max(0, k) * 2, 9, 15, [2, 2, 4, 4]);
+        c.fillStyle = col;
+        c.fill();
+        c.stroke();
+      });
     }
     c.translate(0, o.moving ? -Math.abs(step) * 1.5 : 0);
+    // Jumper (a ghost trails off in a wavy hem)
     if (o.ghost) {
       c.beginPath();
-      c.moveTo(-14, -30);
-      c.quadraticCurveTo(-14, -45, 0.5, -45);
-      c.quadraticCurveTo(15, -45, 15, -30);
-      c.lineTo(15, -8);
-      c.lineTo(10, -2);
-      c.lineTo(5, -9);
+      c.moveTo(-13, -30);
+      c.quadraticCurveTo(-13, -34, -9, -34);
+      c.lineTo(9, -34);
+      c.quadraticCurveTo(13, -34, 13, -30);
+      c.lineTo(13, -8);
+      c.lineTo(8, -2);
+      c.lineTo(4, -8);
       c.lineTo(0, -2);
-      c.lineTo(-5, -9);
-      c.lineTo(-9, -2);
-      c.lineTo(-14, -8);
+      c.lineTo(-4, -8);
+      c.lineTo(-8, -2);
+      c.lineTo(-13, -8);
       c.closePath();
     } else {
-      rr(c, -14, -45, 29, 36, [14, 14, 7, 7]);
+      rr(c, -13, -34, 26, 22, [9, 9, 5, 5]);
     }
     c.fillStyle = color;
     c.fill();
     c.save();
     c.clip();
     c.fillStyle = dark;
-    c.fillRect(-16, -48, 7, 48);
-    c.fillStyle = 'rgba(255,255,255,0.22)';
-    c.fillRect(9, -40, 3, 6);
+    c.fillRect(-15, -36, 6, 36);
     c.restore();
     c.stroke();
-    // Visor
+    // Shirt collar and tie
+    c.lineWidth = 2;
+    c.fillStyle = '#f4f4f0';
     c.beginPath();
-    c.ellipse(6, -31, 10, 6.5, 0, 0, Math.PI * 2);
-    c.fillStyle = '#8fd3ea';
+    c.moveTo(-1, -34);
+    c.lineTo(9, -34);
+    c.lineTo(4, -27);
+    c.closePath();
     c.fill();
     c.stroke();
+    c.fillStyle = dark;
     c.beginPath();
-    c.ellipse(9, -33, 4, 2, 0, 0, Math.PI * 2);
-    c.fillStyle = '#eafcff';
+    c.moveTo(3, -29);
+    c.lineTo(5.5, -29);
+    c.lineTo(6.5, -18);
+    c.lineTo(4.2, -15);
+    c.lineTo(2, -18);
+    c.closePath();
     c.fill();
+    c.stroke();
+    // Lanyard and ID badge
+    c.strokeStyle = '#d23a4a';
+    c.beginPath();
+    c.moveTo(-6, -34);
+    c.lineTo(-4, -22);
+    c.stroke();
+    c.strokeStyle = '#000';
+    c.fillStyle = '#fff';
+    rr(c, -8, -23, 7, 8, 1.5);
+    c.fill();
+    c.stroke();
+    c.lineWidth = 3;
+    // Head
+    c.beginPath();
+    c.arc(2, -42, 11, 0, Math.PI * 2);
+    c.fillStyle = skin;
+    c.fill();
+    c.stroke();
+    // Hair: a cap swept to the back of the head
+    c.beginPath();
+    c.arc(2, -42, 11, Math.PI * 0.95, Math.PI * 2.05);
+    c.quadraticCurveTo(6, -47, -2, -45);
+    c.quadraticCurveTo(-7, -44, -9, -38);
+    c.closePath();
+    c.fillStyle = hair;
+    c.fill();
+    c.stroke();
+    // Face
+    c.fillStyle = '#000';
+    c.strokeStyle = '#000';
+    if (o.ko) {
+      c.lineWidth = 1.8;
+      [5, 10].forEach((ex) => {
+        c.beginPath();
+        c.moveTo(ex - 2, -43); c.lineTo(ex + 2, -39);
+        c.moveTo(ex + 2, -43); c.lineTo(ex - 2, -39);
+        c.stroke();
+      });
+    } else {
+      c.beginPath();
+      c.arc(5.5, -41, 1.7, 0, Math.PI * 2);
+      c.arc(10.5, -41, 1.7, 0, Math.PI * 2);
+      c.fill();
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(8.5, -37.5, 2.6, 0.2, Math.PI - 0.6);
+      c.stroke();
+    }
     c.restore();
   }
 
-  // What's left after The Imposter strikes: legs, half a body and a bone.
+  // What's left after The Imposter strikes: a worker flat out on the carpet, seeing stars.
   function drawBody(c, x, y, color, s = 1) {
-    const dark = shade(color, -0.4);
     c.save();
     c.translate(x, y);
     c.scale(s, s);
-    c.lineWidth = 3;
-    c.strokeStyle = '#000';
-    c.lineJoin = 'round';
     c.fillStyle = 'rgba(0,0,0,0.28)';
     c.beginPath();
-    c.ellipse(0, 0, 16, 5, 0, 0, Math.PI * 2);
+    c.ellipse(0, 0, 28, 7, 0, 0, Math.PI * 2);
     c.fill();
-    rr(c, -12, -14, 11, 14, [3, 3, 5, 5]);
-    c.fillStyle = dark;
-    c.fill();
-    c.stroke();
-    rr(c, 2, -14, 11, 14, [3, 3, 5, 5]);
-    c.fillStyle = color;
-    c.fill();
-    c.stroke();
-    // Bone
-    c.fillStyle = '#f3efe2';
-    rr(c, -2, -33, 6, 16, 2);
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.arc(-1.5, -34, 4, 0, Math.PI * 2);
-    c.arc(4.5, -34, 4, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    // Lower half of the body, with a jagged top
-    c.beginPath();
-    c.moveTo(-14, -22);
-    [-9, -4, 1, 6, 11].forEach((px, i) => c.lineTo(px, i % 2 ? -24 : -19));
-    c.lineTo(15, -22);
-    c.lineTo(15, -14);
-    c.quadraticCurveTo(15, -8, 9, -8);
-    c.lineTo(-8, -8);
-    c.quadraticCurveTo(-14, -8, -14, -14);
-    c.closePath();
-    c.fillStyle = color;
-    c.fill();
-    c.stroke();
+    c.save();
+    c.translate(-24, -12);
+    c.rotate(Math.PI / 2);
+    drawWorkmate(c, 0, 0, color, { noShadow: true, ko: true });
+    c.restore();
+    // Little stars circling the head
+    c.fillStyle = '#ffd23f';
+    c.strokeStyle = '#000';
+    c.lineWidth = 1.5;
+    [[-30, -30], [-14, -34]].forEach(([sx, sy]) => {
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 2.2 : 5;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        c.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+    });
     c.restore();
   }
 
@@ -498,60 +545,70 @@
     c.fillText(text, x, y);
   }
 
-  // Starry background behind the page.
+  // Night-time city behind the page: dark towers with a few lit windows.
+  function drawSkyline(c, w, h, seed0 = 3) {
+    let seed = seed0;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#0b1020');
+    g.addColorStop(1, '#1a1f33');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    for (let bx = -20; bx < w; ) {
+      const bw = 60 + rnd() * 110;
+      const bh = h * (0.25 + rnd() * 0.55);
+      c.fillStyle = rnd() < 0.5 ? '#141a2c' : '#111626';
+      c.fillRect(bx, h - bh, bw, bh);
+      for (let wy = h - bh + 14; wy < h - 10; wy += 22) {
+        for (let wx = bx + 10; wx < bx + bw - 14; wx += 18) {
+          if (rnd() < 0.18) {
+            c.fillStyle = rnd() < 0.7 ? 'rgba(255,214,120,0.55)' : 'rgba(170,210,255,0.4)';
+            c.fillRect(wx, wy, 8, 10);
+          }
+        }
+      }
+      bx += bw + 6 + rnd() * 20;
+    }
+  }
+
   function drawStars() {
     const cv = $('stars');
     const w = window.innerWidth;
     const h = window.innerHeight;
     cv.width = w;
     cv.height = h;
-    const c = cv.getContext('2d');
-    c.fillStyle = '#070a17';
-    c.fillRect(0, 0, w, h);
-    for (let i = 0; i < (w * h) / 2500; i++) {
-      c.fillStyle = `rgba(255,255,255,${0.2 + Math.random() * 0.7})`;
-      const r = Math.random() < 0.08 ? 1.6 : 0.8;
-      c.beginPath();
-      c.arc(Math.random() * w, Math.random() * h, r, 0, Math.PI * 2);
-      c.fill();
-    }
+    drawSkyline(cv.getContext('2d'), w, h);
   }
   drawStars();
   window.addEventListener('resize', drawStars);
 
-  // ---------- The ship (drawn once into an offscreen layer) ----------
+  // ---------- The office (drawn once into an offscreen layer) ----------
 
   const TASK_COLOURS = { wires: '#ffcf3f', swipe: '#3fd0f0', download: '#3fdc7a', shields: '#ff6fd0', hold: '#ff9f3f' };
-  let shipLayer = null;
+  let officeLayer = null;
 
-  function buildShip() {
+  function buildOffice() {
     const W = MAP.WIDTH;
     const H = MAP.HEIGHT;
     const cv = document.createElement('canvas');
     cv.width = W;
     cv.height = H;
     const c = cv.getContext('2d');
-    c.fillStyle = '#03050d';
-    c.fillRect(0, 0, W, H);
-    let seed = 7;
-    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    for (let i = 0; i < 900; i++) {
-      c.fillStyle = `rgba(255,255,255,${0.15 + rnd() * 0.6})`;
-      c.fillRect(rnd() * W, rnd() * H, rnd() < 0.1 ? 2.5 : 1.5, rnd() < 0.1 ? 2.5 : 1.5);
-    }
+    drawSkyline(c, W, H, 11);
     const box = (a, g) => [a.x0 - g, a.y0 - g, a.x1 - a.x0 + 2 * g, a.y1 - a.y0 + 2 * g];
     const fillAll = (colour, g) => {
       c.fillStyle = colour;
       MAP.AREAS.forEach((a) => c.fillRect(...box(a, g)));
     };
-    // Hull: black outline, grey metal, then a dark line where the wall meets the floor.
+    // Walls: black outline, painted plaster, then a skirting line where the wall meets the floor.
     fillAll('#000', 8);
-    fillAll('#7d869c', 3);
-    fillAll('#1a1d29', -MAP.WALL + 3);
+    fillAll('#c9c1ad', 3);
+    fillAll('#2b2a2c', -MAP.WALL + 3);
     MAP.CORRIDORS.forEach((a) => {
-      c.fillStyle = '#3b4256';
+      c.fillStyle = '#6b6f78';
       c.fillRect(...box(a, -MAP.WALL));
     });
+    const room = (id) => MAP.ROOMS.find((r) => r.id === id);
     MAP.ROOMS.forEach((r) => {
       const [x, y, w, h] = box(r, -MAP.WALL);
       c.fillStyle = r.floor;
@@ -560,77 +617,152 @@
       c.beginPath();
       c.rect(x, y, w, h);
       c.clip();
-      c.strokeStyle = 'rgba(0,0,0,0.13)';
+      // Carpet tiles, or floorboards in the wood-floored rooms
+      const boards = r.id === 'boardroom' || r.id === 'ceo';
+      c.strokeStyle = 'rgba(0,0,0,0.12)';
       c.lineWidth = 2;
-      for (let gx = x + 40; gx < x + w; gx += 40) { c.beginPath(); c.moveTo(gx, y); c.lineTo(gx, y + h); c.stroke(); }
-      for (let gy = y + 40; gy < y + h; gy += 40) { c.beginPath(); c.moveTo(x, gy); c.lineTo(x + w, gy); c.stroke(); }
-      // Back wall along the top, with openings where corridors come in.
+      if (boards) {
+        for (let gy = y + 24; gy < y + h; gy += 24) { c.beginPath(); c.moveTo(x, gy); c.lineTo(x + w, gy); c.stroke(); }
+      } else {
+        for (let gx = x + 50; gx < x + w; gx += 50) { c.beginPath(); c.moveTo(gx, y); c.lineTo(gx, y + h); c.stroke(); }
+        for (let gy = y + 50; gy < y + h; gy += 50) { c.beginPath(); c.moveTo(x, gy); c.lineTo(x + w, gy); c.stroke(); }
+      }
+      // Back wall along the top, with windows, and openings where hallways come in.
       const band = { x0: x, y0: y, x1: x + w, y1: y + 26 };
       const g = c.createLinearGradient(0, band.y0, 0, band.y1);
-      g.addColorStop(0, '#59617a');
-      g.addColorStop(1, '#3d4458');
+      g.addColorStop(0, '#e2dccb');
+      g.addColorStop(1, '#a9a290');
       c.fillStyle = g;
       c.fillRect(band.x0, band.y0, band.x1 - band.x0, band.y1 - band.y0);
+      c.fillStyle = '#7fa6c9';
+      for (let wx = x + 30; wx + 50 < x + w - 20; wx += 110) c.fillRect(wx, y + 5, 50, 14);
       MAP.CORRIDORS.forEach((a) => {
         const ix0 = Math.max(band.x0, a.x0 + MAP.WALL);
         const ix1 = Math.min(band.x1, a.x1 - MAP.WALL);
         const iy0 = Math.max(band.y0, a.y0 + MAP.WALL);
         const iy1 = Math.min(band.y1, a.y1 - MAP.WALL);
         if (ix1 > ix0 && iy1 > iy0) {
-          c.fillStyle = '#3b4256';
+          c.fillStyle = '#6b6f78';
           c.fillRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
         }
       });
       c.restore();
+    });
+
+    // ---- Furniture (just decoration: people walk over it) ----
+    c.lineWidth = 3;
+    c.strokeStyle = '#000';
+    const block = (x, y, w, h, fill, r = 6) => { rr(c, x, y, w, h, r); c.fillStyle = fill; c.fill(); c.stroke(); };
+    const plant = (x, y) => {
+      block(x - 10, y - 4, 20, 16, '#b0643a', 4);
+      c.fillStyle = '#3f8f4a';
+      [[-8, -10], [8, -10], [0, -18], [0, -6]].forEach(([dx, dy]) => {
+        c.beginPath(); c.arc(x + dx, y + dy, 9, 0, Math.PI * 2); c.fill(); c.stroke();
+      });
+    };
+    // Open plan: rows of desks with monitors
+    const op = room('openPlan');
+    for (let dy = op.y0 + 110; dy < op.y1 - 80; dy += 120) {
+      for (let dx = op.x0 + 90; dx < op.x1 - 150; dx += 170) {
+        block(dx, dy, 120, 50, '#c8a978', 4);
+        block(dx + 20, dy + 6, 30, 18, '#20242e', 3);
+        block(dx + 70, dy + 6, 30, 18, '#20242e', 3);
+      }
+    }
+    // Kitchen: bench along the back wall with a sink
+    const k = room('kitchen');
+    block(k.x0 + 70, k.y0 + 34, 180, 40, '#d8d4c8', 4);
+    block(k.x0 + 130, k.y0 + 42, 50, 24, '#9aa4b0', 8);
+    block(k.x0 + 120, k.y0 + 160, 120, 70, '#c8a978', 8);
+    // Boardroom: a long oval table, with the bell in the middle
+    const eb = MAP.MEETING_BUTTON;
+    c.fillStyle = '#7a4f2e';
+    c.beginPath();
+    c.ellipse(eb.x, eb.y, 120, 62, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#93623b';
+    c.beginPath();
+    c.ellipse(eb.x, eb.y, 104, 50, 0, 0, Math.PI * 2);
+    c.fill();
+    // Corner office: big desk
+    const ceo = room('ceo');
+    block(ceo.x0 + 90, ceo.y0 + 130, 160, 60, '#6e4528', 6);
+    // Reception: front desk
+    const rec = room('reception');
+    block(rec.x0 + 120, rec.y0 + 150, 160, 50, '#d0c2a6', 10);
+    // Server room: racks with blinking lights
+    const sr = room('serverRoom');
+    for (let i = 0; i < 3; i++) {
+      const rx = sr.x0 + 110 + i * 60;
+      block(rx, sr.y0 + 60, 44, 150, '#1c2028', 4);
+      for (let ly = sr.y0 + 75; ly < sr.y0 + 200; ly += 18) {
+        c.fillStyle = (ly + i) % 3 ? '#3fdc7a' : '#3fd0f0';
+        c.fillRect(rx + 8, ly, 6, 4);
+      }
+    }
+    // Archives: filing cabinets
+    const ar = room('archives');
+    for (let i = 0; i < 5; i++) block(ar.x0 + 60 + i * 56, ar.y0 + 40, 46, 60, '#8a8f99', 3);
+    // Break room: sofa and coffee table
+    const br = room('breakRoom');
+    block(br.x0 + 70, br.y0 + 120, 180, 50, '#c0504d', 14);
+    block(br.x0 + 110, br.y0 + 200, 100, 40, '#c8a978', 8);
+    // Mail room: pigeon holes
+    const mr = room('mailRoom');
+    block(mr.x0 + 40, mr.y0 + 40, 200, 44, '#b89a6a', 3);
+    // Print room: big copier
+    const pr = room('printRoom');
+    block(pr.x0 + 70, pr.y0 + 150, 90, 70, '#dfe2e8', 6);
+    // Wellness: yoga mats
+    const wl = room('wellness');
+    block(wl.x0 + 60, wl.y0 + 120, 60, 120, '#5aa8a0', 10);
+    block(wl.x0 + 150, wl.y0 + 120, 60, 120, '#a77fc9', 10);
+    // Storeroom: boxes
+    const st = room('storeroom');
+    [[60, 60], [110, 70], [80, 130], [280, 80], [320, 140]].forEach(([dx, dy]) => block(st.x0 + dx, st.y0 + dy, 44, 40, '#b58a55', 3));
+    // Plants in a few corners
+    [[rec.x1 - 50, rec.y1 - 40], [op.x1 - 40, op.y1 - 40], [room('hr').x0 + 40, room('hr').y1 - 40], [br.x1 - 40, br.y0 + 70]].forEach(([px, py]) => plant(px, py));
+
+    // Room names
+    MAP.ROOMS.forEach((r) => {
       c.font = `44px ${FONT}`;
       c.textAlign = 'center';
-      c.fillStyle = 'rgba(255,255,255,0.3)';
-      c.fillText(r.label, (r.x0 + r.x1) / 2, y + 70);
+      c.fillStyle = 'rgba(255,255,255,0.32)';
+      c.fillText(r.label, (r.x0 + r.x1) / 2, r.y0 + MAP.WALL + 70);
     });
-    // Cafeteria table with the emergency button on it.
-    const eb = MAP.EMERGENCY_BUTTON;
-    c.lineWidth = 4;
-    c.strokeStyle = '#000';
-    c.fillStyle = '#9aa3b8';
-    c.beginPath();
-    c.arc(eb.x, eb.y, 62, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    c.fillStyle = '#b8c0d2';
-    c.beginPath();
-    c.arc(eb.x, eb.y, 48, 0, Math.PI * 2);
-    c.fill();
-    // Vents
-    MAP.VENTS.forEach((v) => {
-      rr(c, v.x - 20, v.y - 12, 40, 24, 4);
-      c.fillStyle = '#5c6378';
+    // Air-con ducts: a square floor grille with slats
+    MAP.DUCTS.forEach((v) => {
+      rr(c, v.x - 18, v.y - 14, 36, 28, 3);
+      c.fillStyle = '#d6d8dc';
       c.fill();
       c.lineWidth = 3;
+      c.strokeStyle = '#000';
       c.stroke();
-      c.strokeStyle = '#2a2e3c';
+      c.strokeStyle = '#7c818c';
       c.lineWidth = 2;
-      for (let i = -12; i <= 12; i += 6) { c.beginPath(); c.moveTo(v.x + i, v.y - 8); c.lineTo(v.x + i, v.y + 8); c.stroke(); }
+      for (let i = -9; i <= 9; i += 6) { c.beginPath(); c.moveTo(v.x - 13, v.y + i); c.lineTo(v.x + 13, v.y + i); c.stroke(); }
       c.strokeStyle = '#000';
     });
-    // Task consoles
-    MAP.STATIONS.forEach((st) => {
-      rr(c, st.x - 19, st.y - 44, 38, 30, 5);
-      c.fillStyle = '#2b3142';
+    // Job stations: a little terminal on a stand
+    MAP.STATIONS.forEach((s) => {
+      rr(c, s.x - 19, s.y - 44, 38, 30, 5);
+      c.fillStyle = '#3a3f4c';
       c.fill();
       c.lineWidth = 3;
       c.stroke();
-      c.fillStyle = TASK_COLOURS[st.type];
+      c.fillStyle = TASK_COLOURS[s.type];
       c.globalAlpha = 0.75;
-      c.fillRect(st.x - 13, st.y - 38, 26, 14);
+      c.fillRect(s.x - 13, s.y - 38, 26, 14);
       c.globalAlpha = 1;
     });
-    // Lights panel (Electrical) and the reactor's hand scanner.
-    const lp = MAP.LIGHTS_PANEL;
+    // Fuse box (IT) and the server room's cooling panel.
+    const lp = MAP.FUSE_BOX;
     rr(c, lp.x - 20, lp.y - 48, 40, 34, 4);
-    c.fillStyle = '#d9b43a';
+    c.fillStyle = '#9aa0aa';
     c.fill();
     c.stroke();
-    c.fillStyle = '#000';
+    c.fillStyle = '#ffd23f';
     c.beginPath();
     c.moveTo(lp.x + 3, lp.y - 44);
     c.lineTo(lp.x - 7, lp.y - 30);
@@ -640,14 +772,25 @@
     c.lineTo(lp.x + 1, lp.y - 34);
     c.closePath();
     c.fill();
-    const rp = MAP.REACTOR_PANEL;
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.lineWidth = 3;
+    const rp = MAP.SERVER_PANEL;
     rr(c, rp.x - 20, rp.y - 50, 40, 36, 5);
-    c.fillStyle = '#3a4560';
+    c.fillStyle = '#2d3a52';
     c.fill();
     c.stroke();
-    c.fillStyle = '#3fd0f0';
-    c.fillRect(rp.x - 12, rp.y - 44, 24, 24);
-    shipLayer = cv;
+    c.strokeStyle = '#9fe6ff';
+    c.lineWidth = 2.5;
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3;
+      c.beginPath();
+      c.moveTo(rp.x - Math.cos(a) * 10, rp.y - 32 - Math.sin(a) * 10);
+      c.lineTo(rp.x + Math.cos(a) * 10, rp.y - 32 + Math.sin(a) * 10);
+      c.stroke();
+    }
+    c.strokeStyle = '#000';
+    officeLayer = cv;
   }
 
   // ---------- Lobby UI ----------
@@ -697,17 +840,17 @@
       c.clearRect(0, 0, 64, 72);
       const p = players.find((pl) => pl.number === i + 1);
       if (p) {
-        drawCrewmate(c, 32, 66 + Math.sin(now / 400 + i) * 1.5, p.color, { scale: 1.3, facing: i % 2 ? -1 : 1 });
+        drawWorkmate(c, 32, 66 + Math.sin(now / 400 + i) * 1.5, p.color, { scale: 1.15, facing: i % 2 ? -1 : 1 });
       } else {
         c.globalAlpha = 0.25;
-        drawCrewmate(c, 32, 66, '#66708f', { scale: 1.3, noShadow: true });
+        drawWorkmate(c, 32, 66, '#66708f', { scale: 1.15, noShadow: true });
         c.globalAlpha = 1;
       }
     });
   }
 
   function lobbyInfo(count) {
-    const bots = `Empty seats are filled with crewmate bots.`;
+    const bots = `Empty seats are filled with workmate bots.`;
     if (count < 2) return `${bots} You need at least 2 players to start.`;
     if (count < REAL_IMPOSTER_FROM) return `${bots} With fewer than ${REAL_IMPOSTER_FROM}, a bot is The Imposter.`;
     return `${bots} One of you is The Imposter...`;
@@ -743,7 +886,7 @@
     document.body.classList.remove('in-game');
   }
 
-  // Directory the game is served from, e.g. "/amongmates/" on GitHub Pages or "/" locally.
+  // Directory the game is served from, e.g. "/office-imposter/" on GitHub Pages or "/" locally.
   function basePath() {
     return location.pathname.replace(/[^/]*$/, '');
   }
@@ -868,12 +1011,12 @@
     }
     return code;
   }
-  // Links like /amongmates/mate (or ?room=mate) open that room: join it if someone is hosting, otherwise host it.
+  // Links like /office-imposter/mate (or ?room=mate) open that room: join it if someone is hosting, otherwise host it.
   function enterRoomFromUrl() {
     const params = new URLSearchParams(location.search);
     const requested = params.get('room') || groupRoom(params.get('group'));
     if (!requested) return;
-    if (!window.AmongmatesNet.normaliseRoomName(requested)) {
+    if (!window.OfficeNet.normaliseRoomName(requested)) {
       history.replaceState(null, '', basePath());
       return showError('Room names are 2-16 letters, numbers or dashes.');
     }
@@ -887,7 +1030,7 @@
 
   const myN = () => (state.you ? state.you.n : -1);
   const meAlive = () => !state.you || state.you.alive;
-  const myRole = () => (state.you ? state.you.role : 'crew');
+  const myRole = () => (state.you ? state.you.role : 'staff');
   const nameOf = (n) => (state.roster[n] ? state.roster[n].name : '???');
   const colourOf = (n) => (state.roster[n] ? state.roster[n].color : '#888');
 
@@ -906,7 +1049,7 @@
     state.pick = null;
     setMap(false);
     state.sentMove = '';
-    state.lastReactorSec = null;
+    state.lastServerSec = null;
     closeMini();
     $('lobby-card').style.display = 'none';
     $('game-view').style.display = 'block';
@@ -914,7 +1057,7 @@
     $('splash').hidden = true;
     document.body.classList.add('in-game');
     sizeCanvas();
-    if (!shipLayer) buildShip();
+    if (!officeLayer) buildOffice();
     applyState(payload);
   }
 
@@ -937,7 +1080,7 @@
     const pb = b.seats[n];
     if (!pb) return pa;
     const k = Math.max(0, Math.min(1, (rt - a.t) / (b.t - a.t)));
-    // Vents and meetings teleport people: don't slide them across the ship.
+    // Ducts and meetings teleport people: don't slide them across the office.
     if (Math.abs(pb.x - pa.x) + Math.abs(pb.y - pa.y) > 120) return k < 0.5 ? pa : pb;
     return { ...pb, x: pa.x + (pb.x - pa.x) * k, y: pa.y + (pb.y - pa.y) * k };
   }
@@ -977,8 +1120,8 @@
     if (p === state.phase) return;
     state.phase = p;
     state.phaseAt = performance.now();
-    // Your task list and buttons only show while you're out on the ship.
-    $('stage').classList.toggle('off-ship', p !== 'play');
+    // Your task list and buttons only show while you're out on the floor.
+    $('stage').classList.toggle('off-floor', p !== 'play');
     $('intro').hidden = p !== 'intro';
     $('meeting').hidden = !['discuss', 'vote', 'result'].includes(p);
     $('ejection').hidden = p !== 'ejection';
@@ -1004,14 +1147,14 @@
       switch (e.type) {
         case 'kill':
           if (e.victim === me) {
-            showSplash('You were killed!', e.killer, myRole() === 'crew' ? 'Keep doing your tasks as a ghost.' : '');
+            showSplash('You were killed!', e.killer, myRole() === 'staff' ? 'Keep doing your jobs as a ghost.' : '');
             play('kill');
           } else if (e.killer === me || canSee(e)) {
             play('kill');
           }
           break;
         case 'meeting':
-          showSplash(e.reason === 'body' ? 'Dead body reported!' : 'Emergency meeting!', e.caller,
+          showSplash(e.reason === 'body' ? 'Dead body reported!' : 'All-hands meeting!', e.caller,
             e.reason === 'body' ? `${nameOf(e.caller)} found ${nameOf(e.body)}` : `Called by ${nameOf(e.caller)}`);
           play(e.reason === 'body' ? 'body' : 'meeting');
           break;
@@ -1024,9 +1167,9 @@
         case 'fixed':
           play('fixed');
           break;
-        case 'vent': {
+        case 'duct': {
           const p = state.latest && state.latest.seats[e.n];
-          if (e.n === me || (p && canSee(p))) play('vent');
+          if (e.n === me || (p && canSee(p))) play('duct');
           break;
         }
         case 'voted':
@@ -1050,7 +1193,7 @@
     $('splash-sub').textContent = sub || '';
     const c = $('splash-canvas').getContext('2d');
     c.clearRect(0, 0, 320, 240);
-    if (n !== undefined && n !== null && state.roster[n]) drawCrewmate(c, 160, 225, colourOf(n), { scale: 4 });
+    if (n !== undefined && n !== null && state.roster[n]) drawWorkmate(c, 160, 225, colourOf(n), { scale: 4 });
     $('splash').hidden = false;
     clearTimeout(splashTimer);
     splashTimer = setTimeout(() => { $('splash').hidden = true; }, ms);
@@ -1060,12 +1203,12 @@
     if (!state.you) return;
     const imp = myRole() === 'imposter';
     $('intro-sub').textContent = imp ? 'Shhh! You are' : 'You are a';
-    $('intro-title').textContent = imp ? 'Imposter' : 'Crewmate';
+    $('intro-title').textContent = imp ? 'Imposter' : 'Workmate';
     $('intro-title').style.color = imp ? '#ff4d63' : '#3fd0f0';
     const botImp = state.lobbyPlayers.length < REAL_IMPOSTER_FROM;
     $('intro-note').textContent = imp
-      ? 'Kill the crew, sabotage the ship and don\'t get caught.'
-      : `There is 1 Imposter among us.${botImp ? ' (It\'s one of the bots.)' : ''}`;
+      ? 'Take out your workmates, sabotage the office and don\'t get caught.'
+      : `One of your workmates is The Imposter.${botImp ? ' (It\'s one of the bots.)' : ''}`;
     const c = $('intro-canvas').getContext('2d');
     c.clearRect(0, 0, 440, 300);
     const g = c.createRadialGradient(220, 200, 10, 220, 200, 220);
@@ -1073,7 +1216,7 @@
     g.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = g;
     c.fillRect(0, 0, 440, 300);
-    drawCrewmate(c, 220, 290, colourOf(myN()), { scale: 5.4 });
+    drawWorkmate(c, 220, 290, colourOf(myN()), { scale: 5.4 });
   }
 
   // ---------- Input ----------
@@ -1141,7 +1284,7 @@
   });
   window.addEventListener('blur', releaseKeys);
 
-  // Touch: drag anywhere on the ship to walk that way.
+  // Touch: drag anywhere on the floor to walk that way.
   let joyStart = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') return;
@@ -1175,7 +1318,7 @@
     $('map-btn').blur();
   });
   $('leave-game-btn').addEventListener('click', () => {
-    if (!window.confirm('Leave this game? A bot takes over your crewmate.')) return;
+    if (!window.confirm('Leave this game? A bot takes over your workmate.')) return;
     socket.emit('leaveRoom');
     resetToSetup();
   });
@@ -1186,7 +1329,7 @@
   function computeActions() {
     const d = state.latest;
     const y = state.you;
-    if (!d || !y || d.phase !== 'play' || state.mini) return { use: null, report: false, kill: false, vent: false, sab: false };
+    if (!d || !y || d.phase !== 'play' || state.mini) return { use: null, report: false, kill: false, duct: false, sab: false };
     const me = d.seats[y.n];
     const alive = y.alive;
     const imp = y.role === 'imposter';
@@ -1195,14 +1338,14 @@
       const task = y.tasks.find((t) => !t.done && dist(me, STATION_BY_ID.get(t.station)) <= USE_RANGE);
       if (task) use = { kind: 'task', station: task.station };
     }
-    if (!use && alive && d.sabotage && d.sabotage.kind === 'lights' && dist(me, MAP.LIGHTS_PANEL) <= USE_RANGE + 20) use = { kind: 'lights' };
-    if (!use && alive && dist(me, MAP.EMERGENCY_BUTTON) <= USE_RANGE + 20 && y.emergencyLeft > 0 && d.buttonCooldown <= 0
-      && !(d.sabotage && d.sabotage.kind === 'reactor')) use = { kind: 'emergency' };
+    if (!use && alive && d.sabotage && d.sabotage.kind === 'power' && dist(me, MAP.FUSE_BOX) <= USE_RANGE + 20) use = { kind: 'power' };
+    if (!use && alive && dist(me, MAP.MEETING_BUTTON) <= USE_RANGE + 20 && y.emergencyLeft > 0 && d.buttonCooldown <= 0
+      && !(d.sabotage && d.sabotage.kind === 'server')) use = { kind: 'emergency' };
     const report = alive && d.bodies.some((b) => dist(me, b) <= REPORT_RANGE);
     const killable = imp && alive && d.seats.some((s) => s.n !== y.n && s.a && dist(me, s) <= KILL_RANGE);
-    const vent = imp && alive && MAP.VENTS.some((v) => dist(me, v) <= VENT_RANGE);
+    const duct = imp && alive && MAP.DUCTS.some((v) => dist(me, v) <= DUCT_RANGE);
     const sab = imp && alive && !d.sabotage && y.sabotageCooldown <= 0;
-    return { use, report, kill: killable && y.killCooldown <= 0, killable, vent, sab };
+    return { use, report, kill: killable && y.killCooldown <= 0, killable, duct, sab };
   }
 
   function updateActions() {
@@ -1215,7 +1358,7 @@
     if (key === state.actionsKey) return;
     state.actionsKey = key;
     $('act-use').disabled = !a.use;
-    $('act-use').firstChild.textContent = a.use && a.use.kind === 'emergency' ? 'Meeting' : a.use && a.use.kind === 'lights' ? 'Fix' : 'Use';
+    $('act-use').firstChild.textContent = a.use && a.use.kind === 'emergency' ? 'Meeting' : a.use && a.use.kind === 'power' ? 'Fix' : 'Use';
     $('act-report').hidden = !alive;
     $('act-report').disabled = !a.report;
     $('act-kill').hidden = !imp || !alive;
@@ -1223,8 +1366,8 @@
     const kcd = $('act-kill').querySelector('.cd');
     kcd.hidden = !(y.killCooldown > 0);
     kcd.textContent = y.killCooldown || '';
-    $('act-vent').hidden = !imp || !alive;
-    $('act-vent').disabled = !a.vent;
+    $('act-duct').hidden = !imp || !alive;
+    $('act-duct').disabled = !a.duct;
     $('sab-wrap').hidden = !imp || !alive;
     $('act-sab').disabled = !a.sab;
     const scd = $('act-sab').querySelector('.cd');
@@ -1237,12 +1380,12 @@
     const a = state.actions;
     if (!a || !a.use) return;
     if (a.use.kind === 'task') openMini(a.use.station);
-    else if (a.use.kind === 'lights') openMini('lights');
+    else if (a.use.kind === 'power') openMini('power');
     else if (a.use.kind === 'emergency') send({ type: 'use', what: 'emergency' });
   }
   const doReport = () => { if (state.actions && state.actions.report) send({ type: 'report' }); };
   const doKill = () => { if (state.actions && state.actions.kill) send({ type: 'kill' }); };
-  const doVent = () => { if (state.actions && state.actions.vent) send({ type: 'vent' }); };
+  const doVent = () => { if (state.actions && state.actions.duct) send({ type: 'duct' }); };
   function toggleSabMenu() {
     if (!state.actions || !state.actions.sab) return;
     $('sab-menu').hidden = !$('sab-menu').hidden;
@@ -1254,10 +1397,10 @@
   $('act-use').addEventListener('click', doUse);
   $('act-report').addEventListener('click', doReport);
   $('act-kill').addEventListener('click', doKill);
-  $('act-vent').addEventListener('click', doVent);
+  $('act-duct').addEventListener('click', doVent);
   $('act-sab').addEventListener('click', toggleSabMenu);
-  $('sab-lights').addEventListener('click', () => sabotage('lights'));
-  $('sab-reactor').addEventListener('click', () => sabotage('reactor'));
+  $('sab-power').addEventListener('click', () => sabotage('power'));
+  $('sab-server').addEventListener('click', () => sabotage('server'));
 
   // ---------- HUD ----------
 
@@ -1266,13 +1409,13 @@
     const sab = d.phase === 'play' && d.sabotage;
     $('banner').hidden = !sab;
     if (sab) {
-      if (sab.kind === 'lights') {
-        $('banner').textContent = 'Lights sabotaged! Fix them in Electrical.';
+      if (sab.kind === 'power') {
+        $('banner').textContent = 'Power cut! Flip the breakers at the fuse box in IT.';
       } else {
         const secs = Math.ceil(sab.ticksLeft / TICK_RATE);
-        $('banner').textContent = sab.fix > 0 ? `Reactor meltdown in ${secs}s! Hold on, fixing...` : `Reactor meltdown in ${secs}s! Stand at the panel in Reactor.`;
-        if (secs !== state.lastReactorSec) play('beep');
-        state.lastReactorSec = secs;
+        $('banner').textContent = sab.fix > 0 ? `Server room overheating: ${secs}s! Hold on, cooling...` : `Server room overheating: ${secs}s! Stand at the cooling panel.`;
+        if (secs !== state.lastServerSec) play('beep');
+        state.lastServerSec = secs;
       }
     }
   }
@@ -1287,13 +1430,13 @@
       li.textContent = text;
       return li;
     };
-    if (y.role === 'imposter') items.push(head(y.alive ? 'Sabotage and kill everyone. Fake tasks:' : 'You were caught.'));
-    else if (!y.alive) items.push(head('You\'re a ghost. Finish your tasks!'));
+    if (y.role === 'imposter') items.push(head(y.alive ? 'Sabotage and take everyone out. Fake jobs:' : 'You were caught.'));
+    else if (!y.alive) items.push(head('You\'re a ghost. Finish your jobs!'));
     y.tasks.forEach((t) => {
       const st = STATION_BY_ID.get(t.station);
       const li = document.createElement('li');
       li.textContent = `${ROOM_BY_ID.get(st.room).label}: ${st.label}`;
-      if (t.done && y.role === 'crew') li.className = 'done';
+      if (t.done && y.role === 'staff') li.className = 'done';
       items.push(li);
     });
     $('task-list').replaceChildren(...items);
@@ -1303,11 +1446,11 @@
     const y = state.you;
     if (!y) return;
     $('game-hint').textContent = y.role === 'imposter'
-      ? 'You\'re The Imposter: kill (Q), vent (V) and sabotage (F) without getting caught. Fake tasks at the consoles. Map: M.'
-      : 'Do tasks at the yellow consoles (E), report bodies (R) and call meetings at the red button. Discuss on your voice call, then vote. Map: M.';
+      ? 'You\'re The Imposter: kill (Q), crawl the air-con ducts (V) and sabotage (F) without getting caught. Fake jobs at the terminals. Map: M.'
+      : 'Do your jobs at the glowing terminals (E), report bodies (R) and ring the bell in the Boardroom for an all-hands. Discuss on your voice call, then vote. Map: M.';
   }
 
-  // ---------- Rendering the ship ----------
+  // ---------- Rendering the office ----------
 
   const fog = document.createElement('canvas');
 
@@ -1316,10 +1459,10 @@
     const dpr = state.dpr;
     const rt = now - (1000 / TICK_RATE) * 1.4;
     const n0 = myN();
-    const me = seatAt(n0, rt) || MAP.EMERGENCY_BUTTON;
+    const me = seatAt(n0, rt) || MAP.MEETING_BUTTON;
     const alive = meAlive();
     const imp = myRole() === 'imposter';
-    const target = !alive ? 4000 : imp ? VISION.imposter : (d.sabotage && d.sabotage.kind === 'lights' ? VISION.dark : VISION.crew);
+    const target = !alive ? 4000 : imp ? VISION.imposter : (d.sabotage && d.sabotage.kind === 'power' ? VISION.dark : VISION.staff);
     if (target > 1000 || state.vision > 1000) state.vision = target;
     else state.vision += (target - state.vision) * 0.06;
     const seen = (p) => !alive || dist(p, me) < state.vision + 20;
@@ -1331,7 +1474,7 @@
     ctx.translate(VIEW_W / 2, VIEW_H / 2);
     ctx.scale(ZOOM, ZOOM);
     ctx.translate(-Math.round(me.x * 4) / 4, -Math.round(me.y * 4) / 4);
-    ctx.drawImage(shipLayer, 0, 0);
+    ctx.drawImage(officeLayer, 0, 0);
 
     // Your task consoles glow yellow; sabotage panels flash red.
     const pulse = 0.55 + 0.45 * Math.sin(now / 250);
@@ -1346,26 +1489,37 @@
       });
     }
     if (d.sabotage) {
-      const p = d.sabotage.kind === 'lights' ? MAP.LIGHTS_PANEL : MAP.REACTOR_PANEL;
+      const p = d.sabotage.kind === 'power' ? MAP.FUSE_BOX : MAP.SERVER_PANEL;
       ctx.lineWidth = 5;
       ctx.strokeStyle = `rgba(255,60,80,${pulse})`;
       rr(ctx, p.x - 26, p.y - 56, 52, 48, 8);
       ctx.stroke();
     }
-    // Emergency button
-    const eb = MAP.EMERGENCY_BUTTON;
+    // All-hands bell: a brass desk bell on the Boardroom table
+    const eb = MAP.MEETING_BUTTON;
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#000';
-    ctx.fillStyle = '#7c0d1c';
+    ctx.fillStyle = '#3a2a1c';
     ctx.beginPath();
-    ctx.ellipse(eb.x, eb.y + 4, 22, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(eb.x, eb.y + 4, 22, 9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = d.buttonCooldown > 0 ? '#a0303f' : `rgb(${200 + 55 * pulse},40,60)`;
+    const ready = !(d.buttonCooldown > 0);
+    ctx.fillStyle = ready ? `rgb(${215 + 40 * pulse},${170 + 40 * pulse},60)` : '#9a8450';
     ctx.beginPath();
-    ctx.ellipse(eb.x, eb.y - 2, 17, 10, 0, 0, Math.PI * 2);
+    ctx.moveTo(eb.x - 17, eb.y + 2);
+    ctx.quadraticCurveTo(eb.x - 17, eb.y - 18, eb.x, eb.y - 18);
+    ctx.quadraticCurveTo(eb.x + 17, eb.y - 18, eb.x + 17, eb.y + 2);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = '#3a2a1c';
+    ctx.beginPath();
+    ctx.arc(eb.x, eb.y - 21, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillRect(eb.x - 9, eb.y - 12, 4, 7);
 
     d.bodies.forEach((b) => { if (seen(b)) drawBody(ctx, b.x, b.y, colourOf(b.n)); });
     const people = [];
@@ -1377,11 +1531,11 @@
       if (n === n0 || seen(p)) people.push({ n, p });
     }
     people.sort((a, b) => a.p.y - b.p.y);
-    people.forEach(({ n, p }) => drawCrewmate(ctx, p.x, p.y, colourOf(n), { facing: p.f, moving: p.m, t: now + n * 97, ghost: !p.a }));
+    people.forEach(({ n, p }) => drawWorkmate(ctx, p.x, p.y, colourOf(n), { facing: p.f, moving: p.m, t: now + n * 97, ghost: !p.a }));
     people.forEach(({ n, p }) => {
       const colour = n === n0 && imp ? '#ff4d63' : '#fff';
       ctx.globalAlpha = p.a ? 1 : 0.6;
-      nameTag(ctx, nameOf(n), p.x, p.y - (p.a ? 52 : 58), colour);
+      nameTag(ctx, nameOf(n), p.x, p.y - (p.a ? 60 : 66), colour);
       ctx.globalAlpha = 1;
     });
     ctx.restore();
@@ -1412,7 +1566,7 @@
       ctx.drawImage(fog, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    if (d.sabotage && d.sabotage.kind === 'reactor') {
+    if (d.sabotage && d.sabotage.kind === 'server') {
       ctx.fillStyle = `rgba(255,0,30,${0.08 + 0.08 * Math.sin(now / 160)})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
@@ -1422,7 +1576,7 @@
       if (state.you && !imp) {
         state.you.tasks.forEach((t) => { if (!t.done) edgeArrow(STATION_BY_ID.get(t.station), me, '#ffd23f'); });
       }
-      if (d.sabotage) edgeArrow(d.sabotage.kind === 'lights' ? MAP.LIGHTS_PANEL : MAP.REACTOR_PANEL, me, '#ff4d63');
+      if (d.sabotage) edgeArrow(d.sabotage.kind === 'power' ? MAP.FUSE_BOX : MAP.SERVER_PANEL, me, '#ff4d63');
     }
     if (state.showMap) drawMap(me);
 
@@ -1488,17 +1642,17 @@
     }
     if (imp) {
       ctx.fillStyle = 'rgba(255,255,255,0.6)';
-      MAP.VENTS.forEach((v) => ctx.fillRect(v.x - 16, v.y - 10, 32, 20));
+      MAP.DUCTS.forEach((v) => ctx.fillRect(v.x - 16, v.y - 10, 32, 20));
     }
     const d = state.latest;
     if (d.sabotage) {
-      const p = d.sabotage.kind === 'lights' ? MAP.LIGHTS_PANEL : MAP.REACTOR_PANEL;
+      const p = d.sabotage.kind === 'power' ? MAP.FUSE_BOX : MAP.SERVER_PANEL;
       ctx.fillStyle = '#ff4d63';
       ctx.beginPath();
       ctx.arc(p.x, p.y - 20, 34, 0, Math.PI * 2);
       ctx.fill();
     }
-    drawCrewmate(ctx, me.x, me.y, colourOf(myN()), { scale: 2.4, noShadow: true });
+    drawWorkmate(ctx, me.x, me.y, colourOf(myN()), { scale: 2.4, noShadow: true });
     ctx.restore();
     nameTag(ctx, 'Map (M to close)', VIEW_W / 2, 40, '#fff', 30);
   }
@@ -1520,8 +1674,8 @@
       const c = b.querySelector('canvas').getContext('2d');
       c.setTransform(2, 0, 0, 2, 0, 0);
       const alive = d && d.seats[r.n] && d.seats[r.n].a;
-      if (alive) drawCrewmate(c, 16, 37, r.color, { scale: 0.75, noShadow: true });
-      else drawBody(c, 16, 37, r.color, 0.75);
+      if (alive) drawWorkmate(c, 16, 37, r.color, { scale: 0.66, noShadow: true });
+      else drawBody(c, 19, 34, r.color, 0.5);
       b.addEventListener('click', () => pickTile(r.n));
       return b;
     }));
@@ -1552,7 +1706,7 @@
     if (!m) return;
     const secs = Math.max(0, Math.ceil(d.phaseTicks / TICK_RATE));
     $('meeting-timer').textContent = d.phase === 'discuss' ? `Voting opens in ${secs}s` : d.phase === 'vote' ? `Voting ends in ${secs}s` : 'Votes are in!';
-    const what = m.reason === 'body' ? `${nameOf(m.caller)} reported ${nameOf(m.body)}'s body.` : `${nameOf(m.caller)} called an emergency meeting.`;
+    const what = m.reason === 'body' ? `${nameOf(m.caller)} reported ${nameOf(m.body)}'s body.` : `${nameOf(m.caller)} called an all-hands meeting.`;
     let todo = '';
     if (!meAlive()) todo = 'You\'re dead: listen in, but no voting.';
     else if (d.phase === 'discuss') todo = 'Discuss on your voice call.';
@@ -1600,33 +1754,52 @@
 
   // ---------- Ejection ----------
 
-  const ejectStars = Array.from({ length: 140 }, () => ({ x: Math.random() * VIEW_W, y: Math.random() * VIEW_H, v: 0.5 + Math.random() * 3, r: Math.random() < 0.15 ? 2 : 1 }));
+  // The ejected worker walks out of the building with their desk stuff in a box.
+  const ejectCity = document.createElement('canvas');
 
   function ejectText() {
     const e = state.latest && state.latest.ejection;
     if (!e) return '';
-    if (e.n === null) return e.tie ? 'No one was ejected. (Tie)' : 'No one was ejected. (Skipped)';
-    return e.wasImposter ? `${nameOf(e.n)} was The Imposter.` : `${nameOf(e.n)} was not The Imposter.`;
+    if (e.n === null) return e.tie ? 'No one was let go. (Tie)' : 'No one was let go. (Skipped)';
+    return e.wasImposter ? `${nameOf(e.n)} was let go. They were The Imposter.` : `${nameOf(e.n)} was let go. They weren't The Imposter.`;
   }
 
   function drawEjection(now) {
     const cv = $('eject-canvas');
     const c = cv.getContext('2d');
     const t = (now - state.phaseAt) / 1000;
+    if (ejectCity.width !== VIEW_W * 2) {
+      ejectCity.width = VIEW_W * 2;
+      ejectCity.height = VIEW_H;
+      drawSkyline(ejectCity.getContext('2d'), VIEW_W * 2, VIEW_H, 29);
+    }
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = '#000';
-    c.fillRect(0, 0, VIEW_W, VIEW_H);
-    c.fillStyle = '#fff';
-    ejectStars.forEach((s) => {
-      const x = (((s.x - t * s.v * 60) % VIEW_W) + VIEW_W) % VIEW_W;
-      c.fillRect(x, s.y, s.r * 2, s.r);
-    });
+    const scroll = (t * 40) % VIEW_W;
+    c.drawImage(ejectCity, -scroll, 0);
+    // Footpath
+    const ground = VIEW_H * 0.78;
+    c.fillStyle = '#3b3f4a';
+    c.fillRect(0, ground, VIEW_W, VIEW_H - ground);
+    c.fillStyle = '#555a66';
+    c.fillRect(0, ground, VIEW_W, 8);
     const e = state.latest && state.latest.ejection;
     if (e && e.n !== null) {
+      const x = -80 + t * 210;
+      drawWorkmate(c, x, ground + 4, colourOf(e.n), { scale: 2.6, moving: true, t: now });
+      // The cardboard box of desk stuff
       c.save();
-      c.translate(-80 + t * 270, VIEW_H / 2 - 40);
-      c.rotate(t * 2.2);
-      drawCrewmate(c, 0, 50, colourOf(e.n), { scale: 2.2, noShadow: true });
+      c.translate(x + 30, ground - 60 + Math.abs(Math.sin(now / 65)) * -3);
+      c.lineWidth = 3;
+      c.strokeStyle = '#000';
+      c.fillStyle = '#3f8f4a';
+      c.beginPath(); c.arc(4, -26, 9, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#ffd23f';
+      c.fillRect(14, -30, 10, 14);
+      c.strokeRect(14, -30, 10, 14);
+      rr(c, -10, -20, 44, 30, 3);
+      c.fillStyle = '#c4935a';
+      c.fill();
+      c.stroke();
       c.restore();
     }
     const full = ejectText();
@@ -1641,17 +1814,17 @@
     closeMini();
     setMap(false);
     ['intro', 'meeting', 'ejection', 'banner', 'splash'].forEach((id) => { $(id).hidden = true; });
-    const crewWin = d.winner === 'crew';
+    const staffWin = d.winner === 'staff';
     const imp = nameOf(d.imposter);
     const reasons = {
-      ejected: `${imp} (The Imposter) was voted off the ship.`,
-      tasks: `The crew finished every task. ${imp} was The Imposter.`,
-      kills: `${imp} (The Imposter) took out the crew.`,
-      reactor: `The reactor melted down. ${imp} was The Imposter.`,
+      ejected: `${imp} (The Imposter) was let go.`,
+      tasks: `The office got every job done. ${imp} was The Imposter.`,
+      kills: `${imp} (The Imposter) took out the whole office.`,
+      server: `The servers overheated. ${imp} was The Imposter.`,
     };
-    const iWon = state.you && (state.you.role === 'imposter') !== crewWin;
-    $('game-over-title').textContent = crewWin ? 'Crewmates win!' : 'Imposter wins!';
-    $('game-over-title').style.color = crewWin ? '#3fd0f0' : '#ff4d63';
+    const iWon = state.you && (state.you.role === 'imposter') !== staffWin;
+    $('game-over-title').textContent = staffWin ? 'Workmates win!' : 'Imposter wins!';
+    $('game-over-title').style.color = staffWin ? '#3fd0f0' : '#ff4d63';
     $('game-over-sub').textContent = `${iWon ? 'You win! ' : 'You lose. '}${reasons[d.reason] || ''}`;
     $('standings').replaceChildren(...d.roster.map((r) => {
       const li = document.createElement('li');
@@ -1711,10 +1884,13 @@
         c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
       };
       return {
-        hint: 'Drag each wire to the same colour.',
+        hint: 'Plug each cable into the port of the same colour.',
         draw(c) {
-          c.fillStyle = '#2a2f3f';
+          c.fillStyle = '#3a3d44';
           c.fillRect(0, 0, MW, MH);
+          c.fillStyle = '#23262c';
+          c.fillRect(0, 0, 70, MH);
+          c.fillRect(MW - 70, 0, 70, MH);
           for (let i = 0; i < 4; i++) {
             if (done[i]) wire(c, L(i), R(i), cols[i]);
             [L(i), R(i)].forEach((p, k) => {
@@ -1745,32 +1921,40 @@
     },
 
     swipe() {
+      // Clock in: slide your time card through the clock at a steady pace.
       let x = 30;
       let drag = null;
       let ok = false;
       return {
-        hint: 'Swipe the card through the reader. Not too fast, not too slow.',
+        hint: 'Slide your time card through the clock. Not too fast, not too slow.',
         draw(c) {
-          c.fillStyle = '#2a2f3f';
+          c.fillStyle = '#4a4440';
           c.fillRect(0, 0, MW, MH);
-          c.fillStyle = '#11141e';
-          c.fillRect(20, 110, 440, 100);
-          c.fillStyle = ok ? '#3fdc7a' : '#ff4d63';
-          c.beginPath();
-          c.arc(440, 80, 10, 0, Math.PI * 2);
-          c.fill();
-          rr(c, x, 120, 110, 70, 8);
-          c.fillStyle = '#e8ecf5';
+          // The time clock
+          rr(c, 150, 18, 180, 70, 10);
+          c.fillStyle = '#d8d2c4';
           c.fill();
           c.strokeStyle = '#000';
           c.lineWidth = 3;
           c.stroke();
-          c.fillStyle = '#3fd0f0';
-          c.fillRect(x + 10, 132, 30, 36);
-          panelText(c, 'ID', x + 75, 165, 30, '#2a2f3f');
+          rr(c, 170, 32, 140, 42, 6);
+          c.fillStyle = '#1d2a22';
+          c.fill();
+          panelText(c, ok ? 'IN 9:00' : '--:--', 240, 64, 34, ok ? '#7dff9c' : '#ff8a6a');
+          // Slot
+          c.fillStyle = '#1b1816';
+          c.fillRect(20, 110, 440, 100);
+          rr(c, x, 116, 110, 88, 4);
+          c.fillStyle = '#f2e7c4';
+          c.fill();
+          c.stroke();
+          c.strokeStyle = '#c9a77a';
+          c.lineWidth = 2;
+          for (let ly = 146; ly < 200; ly += 12) { c.beginPath(); c.moveTo(x + 8, ly); c.lineTo(x + 102, ly); c.stroke(); }
+          panelText(c, 'TIME CARD', x + 55, 138, 22, '#7a3a2a');
         },
         down(p) {
-          if (!ok && p.x >= x && p.x <= x + 110 && p.y >= 110 && p.y <= 200) drag = { dx: p.x - x, t: 0 };
+          if (!ok && p.x >= x && p.x <= x + 110 && p.y >= 110 && p.y <= 210) drag = { dx: p.x - x, t: 0 };
         },
         move(p) {
           if (!drag) return;
@@ -1782,7 +1966,7 @@
           const secs = drag.t ? (performance.now() - drag.t) / 1000 : 0;
           drag = null;
           let msg = '';
-          if (x < 340) msg = 'Bad read. Try again.';
+          if (x < 340) msg = 'Card jammed. Try again.';
           else if (secs < 0.45) msg = 'Too fast. Try again.';
           else if (secs > 1.8) msg = 'Too slow. Try again.';
           if (msg) {
@@ -1798,20 +1982,29 @@
     },
 
     download(st) {
-      const up = /upload/i.test(st.label);
+      // Send something from your laptop somewhere and wait for the progress bar.
+      const kinds = {
+        ceoReport: ['Laptop', 'Boss', 'Send'],
+        archBackup: ['Files', 'Cloud', 'Back Up'],
+        printSlides: ['Laptop', 'Printer', 'Print'],
+      };
+      const [from, to, verb] = kinds[st.id] || ['Laptop', 'Server', 'Send'];
       let start = 0;
       const DUR = 4500;
       return {
-        hint: up ? 'Press Upload and wait for it to finish.' : 'Press Download and wait for it to finish.',
+        hint: `Press ${verb} and wait for it to finish.`,
         draw(c, now) {
-          c.fillStyle = '#2a2f3f';
+          c.fillStyle = '#38404c';
           c.fillRect(0, 0, MW, MH);
-          [[80, 'Ship'], [400, up ? 'HQ' : 'Tablet']].forEach(([fx, label]) => {
-            c.fillStyle = '#ffcf3f';
+          [[80, from], [400, to]].forEach(([fx, label]) => {
+            rr(c, fx - 40, 70, 80, 56, 6);
+            c.fillStyle = '#d9dde8';
             c.strokeStyle = '#000';
             c.lineWidth = 3;
-            c.fillRect(fx - 40, 70, 80, 60);
-            c.strokeRect(fx - 40, 70, 80, 60);
+            c.fill();
+            c.stroke();
+            c.fillStyle = '#4f7fc9';
+            c.fillRect(fx - 32, 78, 64, 36);
             panelText(c, label, fx, 160, 24);
           });
           const k = start ? Math.min(1, (now - start) / DUR) : 0;
@@ -1820,20 +2013,28 @@
           c.fillStyle = '#3fdc7a';
           c.fillRect(60, 200, 360 * k, 22);
           if (start && k < 1) {
+            // Paper sheets flying across
             for (let i = 0; i < 3; i++) {
               const f = ((now - start) / 900 + i / 3) % 1;
               c.fillStyle = '#fff';
-              c.fillRect(110 + f * 250, 90 - Math.sin(f * Math.PI) * 40, 16, 20);
+              c.strokeStyle = '#000';
+              c.lineWidth = 2;
+              const px = 110 + f * 250;
+              const py = 90 - Math.sin(f * Math.PI) * 40;
+              c.fillRect(px, py, 16, 20);
+              c.strokeRect(px, py, 16, 20);
             }
           }
           if (!start) {
             rr(c, 175, 250, 130, 50, 10);
             c.fillStyle = '#3fd0f0';
             c.fill();
+            c.lineWidth = 3;
+            c.strokeStyle = '#000';
             c.stroke();
-            panelText(c, up ? 'Upload' : 'Download', 240, 284, 30, '#06121a');
+            panelText(c, verb, 240, 284, 30, '#06121a');
           } else {
-            panelText(c, k < 1 ? `${Math.round(k * 100)}%` : 'Complete', 240, 284, 30);
+            panelText(c, k < 1 ? `${Math.round(k * 100)}%` : 'Done', 240, 284, 30);
           }
           if (k >= 1) miniDone();
         },
@@ -1847,82 +2048,106 @@
     },
 
     shields(st) {
-      if (st.id === 'weaponsAsteroids') return MINIS.asteroids();
-      const cells = [{ x: 240, y: 170 }, ...Array.from({ length: 6 }, (_, i) => ({ x: 240 + Math.cos((i * Math.PI) / 3) * 80, y: 170 + Math.sin((i * Math.PI) / 3) * 80 }))];
-      const red = cells.map(() => Math.random() < 0.5);
-      if (!red.some(Boolean)) red[1] = true;
-      const hex = (c, x, y, r) => {
-        c.beginPath();
-        for (let i = 0; i < 6; i++) c.lineTo(x + Math.cos((i * Math.PI) / 3 + Math.PI / 6) * r, y + Math.sin((i * Math.PI) / 3 + Math.PI / 6) * r);
-        c.closePath();
-      };
+      if (st.id === 'kitchenFlies') return MINIS.flies();
+      // Close pop-ups: a screen full of annoying windows; tap each one's X.
+      let wins = Array.from({ length: 5 + Math.floor(Math.random() * 3) }, (_, i) => ({
+        x: 40 + Math.random() * 260, y: 30 + Math.random() * 170, w: 150, h: 96,
+        col: ['#ff6fd0', '#ffcf3f', '#3fdc7a', '#3fd0f0', '#ff9f3f'][i % 5],
+        text: ['YOU WON!', 'Update now', 'Survey?', 'Low disk', 'Hot deals'][i % 5],
+      }));
+      const closeBox = (w) => ({ x: w.x + w.w - 22, y: w.y + 4, s: 18 });
       return {
-        hint: 'Tap the red panels to prime the shields.',
+        hint: 'Close every pop-up with its X.',
         draw(c) {
-          c.fillStyle = '#2a2f3f';
+          c.fillStyle = '#2f6db0';
           c.fillRect(0, 0, MW, MH);
-          cells.forEach((p, i) => {
-            hex(c, p.x, p.y, 42);
-            c.fillStyle = red[i] ? '#ff4d63' : '#eef3ff';
-            c.fill();
-            c.strokeStyle = '#000';
-            c.lineWidth = 3;
-            c.stroke();
+          c.strokeStyle = '#000';
+          c.lineWidth = 3;
+          wins.forEach((w) => {
+            c.fillStyle = '#eef2f8';
+            c.fillRect(w.x, w.y, w.w, w.h);
+            c.strokeRect(w.x, w.y, w.w, w.h);
+            c.fillStyle = w.col;
+            c.fillRect(w.x, w.y, w.w, 26);
+            c.strokeRect(w.x, w.y, w.w, 26);
+            const b = closeBox(w);
+            c.fillStyle = '#ff4d63';
+            c.fillRect(b.x, b.y, b.s, b.s);
+            c.strokeRect(b.x, b.y, b.s, b.s);
+            panelText(c, 'x', b.x + 9, b.y + 16, 22);
+            panelText(c, w.text, w.x + w.w / 2, w.y + 70, 26, '#1a1d29');
           });
         },
         down(p) {
-          const i = cells.findIndex((cell) => dist(p, cell) < 40);
-          if (i < 0) return;
-          red[i] = !red[i];
-          play('click');
-          if (!red.some(Boolean)) miniDone();
+          // Only the top-most window under the finger counts.
+          for (let i = wins.length - 1; i >= 0; i--) {
+            const w = wins[i];
+            if (p.x < w.x || p.x > w.x + w.w || p.y < w.y || p.y > w.y + w.h) continue;
+            const b = closeBox(w);
+            if (p.x >= b.x - 6 && p.x <= b.x + b.s + 6 && p.y >= b.y - 6 && p.y <= b.y + b.s + 6) {
+              wins.splice(i, 1);
+              play('click');
+              if (!wins.length) miniDone();
+            }
+            return;
+          }
         },
       };
     },
 
-    asteroids() {
-      const NEED = 8;
-      let rocks = [];
+    flies() {
+      const NEED = 6;
+      let flies = [];
       let hit = 0;
       let last = 0;
       let spawn = 0;
       return {
-        hint: `Shoot ${NEED} asteroids.`,
+        hint: `Swat ${NEED} flies before they land on the cake.`,
         draw(c, now) {
           const dt = last ? Math.min(50, now - last) : 16;
           last = now;
           spawn -= dt;
-          if (spawn <= 0) {
-            spawn = 550;
-            rocks.push({ x: MW + 30, y: 40 + Math.random() * (MH - 80), vx: -(0.08 + Math.random() * 0.1), r: 16 + Math.random() * 12, a: 0 });
+          if (spawn <= 0 && flies.length < 5) {
+            spawn = 600;
+            flies.push({ x: Math.random() < 0.5 ? -20 : MW + 20, y: 40 + Math.random() * (MH - 120), a: Math.random() * 6, v: 0.09 + Math.random() * 0.06 });
           }
-          rocks.forEach((r) => { r.x += r.vx * dt; r.a += dt / 400; });
-          rocks = rocks.filter((r) => r.x > -40);
-          c.fillStyle = '#05070f';
-          c.fillRect(0, 0, MW, MH);
-          rocks.forEach((r) => {
-            c.save();
-            c.translate(r.x, r.y);
-            c.rotate(r.a);
-            c.beginPath();
-            for (let i = 0; i < 8; i++) {
-              const rad = r.r * (i % 2 ? 0.8 : 1);
-              c.lineTo(Math.cos((i * Math.PI) / 4) * rad, Math.sin((i * Math.PI) / 4) * rad);
-            }
-            c.closePath();
-            c.fillStyle = '#8a7f72';
-            c.fill();
-            c.strokeStyle = '#000';
-            c.lineWidth = 3;
-            c.stroke();
-            c.restore();
+          flies.forEach((f) => {
+            f.a += (Math.random() - 0.5) * 0.4;
+            const tx = 240 - f.x;
+            const ty = 250 - f.y;
+            f.a += Math.sign(Math.sin(Math.atan2(ty, tx) - f.a)) * 0.04;
+            f.x += Math.cos(f.a) * f.v * dt;
+            f.y += Math.sin(f.a) * f.v * dt;
+            f.x = Math.max(-30, Math.min(MW + 30, f.x));
+            f.y = Math.max(20, Math.min(MH - 20, f.y));
           });
-          panelText(c, `Destroyed: ${hit}/${NEED}`, 240, 30, 26, '#3fdc7a');
+          c.fillStyle = '#e9e1cf';
+          c.fillRect(0, 0, MW, MH);
+          // Cake on a plate
+          c.strokeStyle = '#000';
+          c.lineWidth = 3;
+          c.fillStyle = '#fff';
+          c.beginPath(); c.ellipse(240, 280, 90, 22, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+          rr(c, 180, 220, 120, 56, 8);
+          c.fillStyle = '#b8743a';
+          c.fill();
+          c.stroke();
+          c.fillStyle = '#ffe9f2';
+          c.fillRect(182, 222, 116, 14);
+          flies.forEach((f) => {
+            c.fillStyle = 'rgba(220,240,255,0.8)';
+            const flap = Math.sin(now / 20) * 3;
+            c.beginPath(); c.ellipse(f.x - 4, f.y - 7 - flap, 6, 4, -0.5, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.ellipse(f.x + 4, f.y - 7 + flap, 6, 4, 0.5, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#1a1a1a';
+            c.beginPath(); c.ellipse(f.x, f.y, 7, 5, f.a, 0, Math.PI * 2); c.fill();
+          });
+          panelText(c, `Swatted: ${hit}/${NEED}`, 240, 30, 26, '#2a3048');
         },
         down(p) {
-          const i = rocks.findIndex((r) => dist(p, r) < r.r + 8);
+          const i = flies.findIndex((f) => dist(p, f) < 22);
           if (i < 0) return;
-          rocks.splice(i, 1);
+          flies.splice(i, 1);
           hit++;
           play('click');
           if (hit >= NEED) miniDone();
@@ -1935,19 +2160,23 @@
       let pressed = false;
       let prog = 0;
       let last = 0;
-      const words = { upperFuel: 'Fill', lowerFuel: 'Fill', o2Garbage: 'Pull', storageGarbage: 'Pull', medScan: 'Scan' };
-      const word = words[st.id] || 'Hold';
+      // [button word, bar colour]
+      const kinds = {
+        coffee: ['Brew', '#6b3f22'], plants: ['Pour', '#4fa8e0'], shred: ['Shred', '#e8e8e0'],
+        printer: ['Reset', '#3fdc7a'], wifi: ['Reboot', '#3fd0f0'], bins: ['Empty', '#9aa0aa'], cooler: ['Fill', '#7fd0ff'],
+      };
+      const [word, bar] = kinds[st.id] || ['Hold', '#3fdc7a'];
       return {
-        hint: `Hold the ${word} button until the bar is full.`,
+        hint: `Hold ${word} until the bar is full.`,
         draw(c, now) {
           const dt = last ? Math.min(50, now - last) : 16;
           last = now;
           if (pressed) prog = Math.min(NEED, prog + dt);
-          c.fillStyle = '#2a2f3f';
+          c.fillStyle = '#38404c';
           c.fillRect(0, 0, MW, MH);
           c.fillStyle = '#11141e';
           c.fillRect(70, 40, 80, 260);
-          c.fillStyle = word === 'Fill' ? '#ffcf3f' : word === 'Scan' ? '#3fd0f0' : '#3fdc7a';
+          c.fillStyle = bar;
           const h = 260 * (prog / NEED);
           c.fillRect(70, 300 - h, 80, h);
           c.strokeStyle = '#000';
@@ -1955,10 +2184,10 @@
           c.strokeRect(70, 40, 80, 260);
           c.beginPath();
           c.arc(330, 170, 70, 0, Math.PI * 2);
-          c.fillStyle = pressed ? '#a0182c' : '#ff4d63';
+          c.fillStyle = pressed ? '#1f7a44' : '#3fbf6a';
           c.fill();
           c.stroke();
-          panelText(c, word, 330, 182, 40);
+          panelText(c, word, 330, 182, word.length > 5 ? 34 : 40);
           if (prog >= NEED) miniDone();
         },
         down(p) { if (dist(p, { x: 330, y: 170 }) < 72) pressed = true; },
@@ -1966,27 +2195,28 @@
       };
     },
 
-    lights() {
+    power() {
       const on = Array.from({ length: 5 }, () => Math.random() < 0.5);
       if (on.every(Boolean)) on[2] = false;
       return {
-        hint: 'Flip every switch up to turn the lights back on.',
+        hint: 'Flip every breaker up to get the power back on.',
         draw(c) {
-          c.fillStyle = '#2a2f3f';
+          c.fillStyle = '#8a9099';
           c.fillRect(0, 0, MW, MH);
+          c.strokeStyle = '#000';
+          c.lineWidth = 3;
+          c.strokeRect(30, 30, MW - 60, MH - 60);
           on.forEach((v, i) => {
             const x = 80 + i * 80;
-            c.fillStyle = v ? '#3fdc7a' : '#3a2a2a';
+            c.fillStyle = v ? '#3fdc7a' : '#5a2a2a';
             c.beginPath();
-            c.arc(x, 70, 14, 0, Math.PI * 2);
+            c.arc(x, 70, 12, 0, Math.PI * 2);
             c.fill();
-            c.strokeStyle = '#000';
-            c.lineWidth = 3;
             c.stroke();
-            c.fillStyle = '#11141e';
+            c.fillStyle = '#2a2d33';
             c.fillRect(x - 18, 120, 36, 150);
-            rr(c, x - 24, v ? 128 : 200, 48, 62, 6);
-            c.fillStyle = '#d9dde8';
+            rr(c, x - 22, v ? 128 : 200, 44, 62, 4);
+            c.fillStyle = v ? '#f4f4f0' : '#ff9f3f';
             c.fill();
             c.stroke();
           });
@@ -2003,7 +2233,7 @@
   };
 
   function openMini(id) {
-    const st = id === 'lights' ? { id: 'lights', label: 'Fix Lights', type: 'lights' } : STATION_BY_ID.get(id);
+    const st = id === 'power' ? { id: 'power', label: 'Restore Power', type: 'power' } : STATION_BY_ID.get(id);
     if (!st) return;
     const game = MINIS[st.type](st);
     state.mini = { st, game, doneAt: 0 };
@@ -2025,11 +2255,11 @@
     const m = state.mini;
     if (!m || m.doneAt) return;
     m.doneAt = performance.now();
-    if (m.st.id === 'lights') {
-      setMiniMsg('Lights fixed!');
-      send({ type: 'use', what: 'lights' });
+    if (m.st.id === 'power') {
+      setMiniMsg('Power restored!');
+      send({ type: 'use', what: 'power' });
     } else {
-      setMiniMsg('Task complete!');
+      setMiniMsg('Job done!');
       send({ type: 'task', station: m.st.id });
     }
     setTimeout(() => { if (state.mini === m) closeMini(); }, 700);
@@ -2076,9 +2306,9 @@
   renderSlots();
   requestAnimationFrame(frame);
   enterRoomFromUrl();
-  // Redraw the ship's room labels once the handwriting font has loaded.
-  if (document.fonts) document.fonts.load(`44px ${FONT}`).then(() => { shipLayer = null; if (state.playing) buildShip(); }).catch(() => {});
+  // Redraw the office room labels once the handwriting font has loaded.
+  if (document.fonts) document.fonts.load(`44px ${FONT}`).then(() => { officeLayer = null; if (state.playing) buildOffice(); }).catch(() => {});
 
   // Debug aid: ?debug exposes the client state.
-  if (DEBUG) window.__amongDebug = { state, send, socket, openMini, closeMini, showGameOver, play };
+  if (DEBUG) window.__officeDebug = { state, send, socket, openMini, closeMini, showGameOver, play };
 })();
